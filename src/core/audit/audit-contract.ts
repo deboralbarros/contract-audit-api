@@ -12,7 +12,6 @@ import { RuleEngine } from '../rules/engine';
 import { Invoice, Measurement } from '../normalize/rows';
 import { Finding, InvoiceLink } from '../rules/types';
 import { ApprovedEvent, buildTimeline, SourcedParsedEvent } from '../timeline/timeline';
-import { ceilingAt } from '../timeline/state';
 import { ContractInput, ReviewItem, TimelineEvent } from '../types';
 
 export interface GedDocument {
@@ -110,11 +109,12 @@ export function auditContract(bundle: ContractBundle, engine: RuleEngine, today:
 
   let opening: OpeningCheck | null = null;
   if (contract.startDate) {
-    opening = checkOpeningBalance(contract.declaredInitialBalanceCents, ceilingAt(contract, timeline.events, contract.startDate));
+    const addenda = (contract.addendum1Cents ?? 0) + (contract.addendum2Cents ?? 0);
+    opening = checkOpeningBalance(contract.declaredInitialBalanceCents, [contract.ceilingCents, contract.ceilingCents + addenda]);
     if (opening.diverges) {
       reviews.push({
         code: 'OPENING_BALANCE_MISMATCH', source: 'tb_contratos_mestre.vl_saldo_calculado',
-        excerpt: `declarado ${opening.declaredCents} x calculado ${opening.computedCents}`,
+        excerpt: `declared ${opening.declaredCents} not in [${opening.acceptableCents.join(', ')}]`,
       });
     }
   }

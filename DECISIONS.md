@@ -16,7 +16,7 @@ Premissas, decisões e limitações do projeto. Regras que o enunciado não defi
 9. **Execução sem faturamento não gera exceção financeira.** A regra de vigência avalia apenas boletins que têm fatura vinculada.
 10. **Saldo estourado: uma exceção por contrato.** Chave natural `(código, contrato)`. A exceção reflete o estado **atual**: existe enquanto o saldo líquido estiver negativo e some se um estorno o restaurar. A evidência é o lançamento de fatura que rompeu o teto na violação corrente (nova violação após uma recuperação aponta o novo lançamento), e o impacto é o excesso atual sobre o teto. Estorno nunca é o lançamento que rompe. Se esse lançamento cobre serviço executado na prorrogação, o código é `EXTENSION_WITHOUT_FUNDS` em vez de `BALANCE_EXCEEDED`.
 11. **Parâmetros por categoria (premissas).** Meta de SLA 98% para todas. Deflator de SLA: 0 p.p. no geral, 1 p.p. no TELECOM. Limite de aditivos (aditivo 1 + 2 sobre o teto inicial): 50% no geral, 25% no WORKS. Tolerância de preço: zero. O pack TELECOM acrescenta `SLA_CRITICAL` (SLA efetivo abaixo de 90%); o pack WORKS desliga a regra de SLA e acrescenta `MEASUREMENT_WITHOUT_FIELD_APPROVAL`. CLEANING fica sem pack de propósito, para provar o fallback.
-12. **Saldo inicial.** `vl_saldo_calculado` só é comparado com o teto calculado na data de início; divergência vira revisão (`OPENING_BALANCE_MISMATCH`) e o valor nunca é usado como saldo corrente.
+12. **Saldo inicial (premissa).** `vl_saldo_calculado` é só o saldo inicial, nunca o saldo corrente. Como a origem não diz se ele já inclui os aditivos (que não têm data), aceito dois valores: o teto inicial, ou o teto inicial mais os aditivos 1 e 2. Qualquer outro valor vira revisão (`OPENING_BALANCE_MISMATCH`).
 
 ## Persistência e migrations
 

@@ -67,9 +67,10 @@ describe('findOverReversals', () => {
 });
 
 describe('opening balance', () => {
-  it('only compares declared initial balance with computed', () => {
-    expect(checkOpeningBalance(100000, 100000).diverges).toBe(false);
-    expect(checkOpeningBalance(90000, 100000).diverges).toBe(true);
-    expect(checkOpeningBalance(null, 100000).diverges).toBe(false);
+  it('may equal the initial ceiling or the ceiling plus all addenda; anything else diverges', () => {
+    expect(checkOpeningBalance(100000, [100000, 150000]).diverges).toBe(false);
+    expect(checkOpeningBalance(150000, [100000, 150000]).diverges).toBe(false);
+    expect(checkOpeningBalance(120000, [100000, 150000]).diverges).toBe(true);
+    expect(checkOpeningBalance(null, [100000]).diverges).toBe(false);
   });
 });

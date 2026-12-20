@@ -84,11 +84,15 @@ export function findOverReversals(movements: Movement[]): OverReversal[] {
 
 export interface OpeningCheck {
   declaredCents: Cents | null;
-  computedCents: Cents;
+  /** Values the declared initial balance may legitimately equal (see DECISIONS.md). */
+  acceptableCents: Cents[];
   diverges: boolean;
 }
 
-/** vl_saldo_calculado is only the initial balance: compared with ceiling at start, never used as current. */
-export function checkOpeningBalance(declared: Cents | null, computedOpening: Cents): OpeningCheck {
-  return { declaredCents: declared, computedCents: computedOpening, diverges: declared !== null && declared !== computedOpening };
+/**
+ * vl_saldo_calculado is only the initial balance: it may equal the initial ceiling or the ceiling plus all
+ * addenda (the source does not say which, and addenda have no dates). Anything else is reviewed, never used.
+ */
+export function checkOpeningBalance(declared: Cents | null, acceptableCents: Cents[]): OpeningCheck {
+  return { declaredCents: declared, acceptableCents, diverges: declared !== null && !acceptableCents.includes(declared) };
 }
