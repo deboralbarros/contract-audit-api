@@ -98,3 +98,16 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 - O contrato de datas: a citação precisa conter a data proposta (inclusive por extenso). Isso derruba o caso "citação real + data inventada", que só a verificação da citação não pegaria.
 - Preço e tokens ficam em `.env` (`AI_PRICE_*`), rotulados como estimativa, com fonte e data da consulta no código.
 - A chave nunca aparece em mensagem de erro (redigida) nem em URL (só no header `x-goog-api-key`); há teste para os dois.
+
+## Prompt 10 — API, documentação e verificação final (2026-12-19)
+
+**Entrada (resumo fiel):** continuação do plano aprovado: API com JWT e perfis, serviço `api` no compose, README, DECISIONS.md final, ARCHITECTURE.md (máx. 3 páginas A4, medido em PDF) e verificação ponta a ponta.
+
+**Resultado:** módulos `auth` (JWT HS256 e scrypt sobre `node:crypto`, guarda global com `@Public` e `@Roles`), `api` (consultas, decisão de exceção com trava otimista), filtro de erro `{codigo, mensagem, detalhes}` com mensagens pt-BR e teste de paridade; `main.ts`; serviço `api` no compose (depende de `init` concluído); `scripts/verify-gemini.mjs` rodado contra o Gemini real pelo mesmo cliente de produção (2 eventos aceitos, 1,7 s, 311 tokens de entrada e 151 de saída, custo estimado US$ 0,00047; chave não impressa); README; DECISIONS.md (itens 19 a 33 e limitações); ARCHITECTURE.md renderizado com pandoc → HTML → Chrome headless → `pdfinfo` (2 páginas A4).
+
+**Ajustes manuais / decisões contra o padrão:**
+- Sem `@nestjs/jwt`, `passport` e `@nestjs/swagger`: o JWT e o scrypt cabem em `node:crypto` e têm testes; Swagger não é exigido (registrado no DECISIONS.md).
+- A mutação mostrou um commit antigo com um mutante gravado em `price-versions.ts` (o script tinha sido interrompido); restaurei e acrescentei o filtro `ONLY=` ao script para repetir só um subconjunto.
+- Três mutantes sobreviveram na primeira rodada da IA: o breaker nunca reabrir (a contagem antiga mascarava a falha do teste de meia-abertura), a precedência do parser sem teste de integração, e aprovar uma extração já fechada por validação (versão 0). Corrigi o breaker (zera a contagem ao abrir) e escrevi os testes.
+- `verify-gemini` virou `.mjs` sobre o `dist`: Node não resolve imports TypeScript sem extensão e não instalei `tsx`.
+- FinOps: só a linha de IA tem número, com fonte e data. Não consultei a tabela de preços do GCP; deixei isso escrito no documento em vez de inventar valores de infraestrutura.
