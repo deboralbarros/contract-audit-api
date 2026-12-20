@@ -4,6 +4,7 @@ import { z, ZodTypeAny } from 'zod';
 import { aiUnavailable, invalid } from '../../common/errors';
 import { isValidIsoDate } from '../../core/dates/br-date';
 import { ApiErrors, ManagerOnly, Secured } from '../../http/docs';
+import { PARAM_PROBLEMS, validationDetails, ValidationIssue } from '../../i18n/messages.pt-BR';
 import { PrismaClient } from '../../infra/prisma/prisma.service';
 import { AuthService, Public, Roles } from '../auth/auth';
 import { TokenClaims } from '../auth/token';
@@ -21,15 +22,16 @@ import { QueryService } from './query.service';
 type Req_ = { user: TokenClaims };
 
 function parse<S extends ZodTypeAny>(schema: S, input: unknown): z.infer<S> {
-  const r = schema.safeParse(input);
-  if (!r.success) throw invalid({ campos: r.error.issues.map((i) => ({ campo: i.path.join('.'), problema: i.message })) });
+  const r = schema.safeParse(input, { reportInput: true }); // reportInput: tells a missing field from a wrong value
+  if (!r.success) throw invalid({ campos: validationDetails(r.error.issues as ValidationIssue[]) });
   return r.data;
 }
 const idParam = (raw: string): bigint => {
-  if (!/^\d{1,18}$/.test(raw)) throw invalid({ campos: [{ campo: 'id', problema: 'deve ser um número inteiro positivo' }] });
+  if (!/^\d{1,18}$/.test(raw)) throw invalid({ campos: [{ campo: 'id', problema: PARAM_PROBLEMS.idNotInteger }] });
   return BigInt(raw);
 };
-const versioned = z.object({ version: z.number().int().min(0) });
+const versioned = z.object({ version: z.number().int().min(0) }).strict();
+const withVersion = { version: z.number().int().min(0) };
 
 @ApiTags('Saúde')
 @Controller()
@@ -60,7 +62,7 @@ export class AuthController {
   @ApiErrors('INVALID_CREDENTIALS', 'INVALID_REQUEST', 'INTERNAL_ERROR')
   @Public() @Post('login')
   login(@Body() body: unknown) {
-    const b = parse(z.object({ username: z.string().min(1), password: z.string().min(1) }), body);
+    const b = parse(z.object({ username: z.string().min(1), password: z.string().min(1) }).strict(), body);
     return this.auth.login(b.username, b.password);
   }
 }
@@ -111,7 +113,7 @@ export class AuditController {
   @Get('contracts/:code/state')
   state(@Param('code') code: string, @Query('executionDate') executionDate?: string) {
     if (!executionDate || !/^\d{4}-\d{2}-\d{2}$/.test(executionDate) || !isValidIsoDate(executionDate)) {
-      throw invalid({ campos: [{ campo: 'executionDate', problema: 'use uma data válida no formato AAAA-MM-DD' }] });
+      throw invalid({ campos: [{ campo: 'executionDate', problema: PARAM_PROBLEMS.dateInvalid }] });
     }
     return this.q.state(code, executionDate);
   }
@@ -124,7 +126,7 @@ export class AuditController {
   @Secured() @ApiErrors('INVALID_REQUEST', 'INTERNAL_ERROR')
   @Get('exceptions')
   exceptions(@Query('contract') contract?: string, @Query('status') status?: string, @Query('code') code?: string) {
-    if (status && !['PENDING', 'CONFIRMED', 'DISMISSED'].includes(status)) throw invalid({ campos: [{ campo: 'status', problema: 'PENDING, CONFIRMED ou DISMISSED' }] });
+    if (status && !['PENDING', 'CONFIRMED', 'DISMISSED'].includes(status)) throw invalid({ campos: [{ campo: 'status', problema: PARAM_PROBLEMS.option(['PENDING', 'CONFIRMED', 'DISMISSED']) }] });
     return this.q.exceptions({ contract, status, code });
   }
 
@@ -135,7 +137,7 @@ export class AuditController {
   @Secured() @ApiErrors('INVALID_REQUEST', 'EXCEPTION_NOT_FOUND', 'VERSION_CONFLICT', 'INTERNAL_ERROR')
   @Post('exceptions/:id/decision')
   decide(@Param('id') id: string, @Body() body: unknown, @Req() req: Req_) {
-    const b = parse(versioned.extend({ decision: z.enum(['CONFIRM', 'DISMISS']), reason: z.string().trim().min(3) }), body);
+    const b = parse(z.object({ ...withVersion, decision: z.enum(['CONFIRM', 'DISMISS']), reason: z.string().trim().min(3) }).strict(), body);
     return this.decisions.decide(idParam(id), b.version, b.decision, b.reason, req.user.sub);
   }
 
@@ -160,7 +162,7 @@ export class ExtractionController {
   @Secured() @ManagerOnly() @ApiErrors('INVALID_REQUEST', 'AI_UNAVAILABLE', 'INTERNAL_ERROR')
   @Post('extractions/run')
   run(@Body() body: unknown, @Req() req: Req_) {
-    const b = parse(z.object({ contract: z.string().min(1).optional() }), body ?? {});
+    const b = parse(z.object({ contract: z.string().regex(/^[A-Za-z0-9._-]+$/).optional() }).strict(), body ?? {});
     return this.extraction.run({ contractCode: b.contract, actor: req.user.sub }).then((summary) => {
       // Every candidate failed: the AI is down. Nothing was lost (documents stay "extraction pending").
       if (summary.considered > 0 && summary.failed === summary.considered) throw aiUnavailable({ resumo: summary });
@@ -175,7 +177,7 @@ export class ExtractionController {
   @Secured() @ApiErrors('INVALID_REQUEST', 'INTERNAL_ERROR')
   @Get('extractions')
   list(@Query('contract') contract?: string, @Query('status') status?: string) {
-    if (status && !['EXTRACTION_PENDING', 'PENDING_REVIEW', 'APPROVED', 'REJECTED'].includes(status)) throw invalid({ campos: [{ campo: 'status', problema: 'valor inválido' }] });
+    if (status && !['EXTRACTION_PENDING', 'PENDING_REVIEW', 'APPROVED', 'REJECTED'].includes(status)) throw invalid({ campos: [{ campo: 'status', problema: PARAM_PROBLEMS.option(['EXTRACTION_PENDING', 'PENDING_REVIEW', 'APPROVED', 'REJECTED']) }] });
     return this.q.extractions({ contract, status });
   }
   @ApiOperation({ summary: 'Detalha uma extração', description: 'Inclui as citações propostas, os campos descartados e o motivo, tokens e custo estimado.' })
@@ -201,7 +203,7 @@ export class ExtractionController {
   @Secured() @ManagerOnly() @ApiErrors('INVALID_REQUEST', 'EXTRACTION_NOT_FOUND', 'VERSION_CONFLICT', 'INTERNAL_ERROR')
   @Post('extractions/:id/reject')
   reject(@Param('id') id: string, @Body() body: unknown, @Req() req: Req_) {
-    const b = parse(versioned.extend({ reason: z.string().trim().min(3) }), body);
+    const b = parse(z.object({ ...withVersion, reason: z.string().trim().min(3) }).strict(), body);
     return this.approval.reject(idParam(id), b.version, req.user.sub, b.reason);
   }
 }

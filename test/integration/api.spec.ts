@@ -128,6 +128,45 @@ describe('reading the audit', () => {
   });
 });
 
+describe('validation errors over HTTP are pt-BR and keep their shape', () => {
+  beforeEach(() => boot());
+  const ENGLISH = /\b(expected|received|invalid|input|required|string|number|undefined|null|too|small|big|must|match|pattern|unrecognized|key|keys|option|options|characters|least|most|have|be|the|is|are|not|field|value|object|array|boolean|integer|int|to|of|at|than|greater|less|equal|format)\b/i;
+  const campos = async (method: string, path: string, body: unknown, token = manager) => {
+    const r = await api.call(method, path, { token, body });
+    expect(r.status).toBe(422);
+    expect(r.body).toMatchObject({ codigo: 'INVALID_REQUEST', mensagem: expect.any(String) });
+    for (const c of r.body.detalhes.campos) {
+      expect(Object.keys(c).sort()).toEqual(['campo', 'problema']);
+      expect([c.campo, c.problema.replace(/\b[A-Z][A-Z_]+\b/g, '').match(ENGLISH)]).toEqual([c.campo, null]);
+    }
+    return r.body.detalhes.campos as { campo: string; problema: string }[];
+  };
+
+  it('missing field, wrong type, empty string', async () => {
+    expect(await campos('POST', '/auth/login', {})).toEqual([{ campo: 'username', problema: 'campo obrigatório' }, { campo: 'password', problema: 'campo obrigatório' }]);
+    expect(await campos('POST', '/auth/login', { username: 5, password: '' }, '')).toEqual([{ campo: 'username', problema: 'deve ser um texto' }, { campo: 'password', problema: 'não pode ser vazio' }]);
+  });
+  it('short string, number out of range, invalid enum, unknown field', async () => {
+    const r = await campos('POST', '/exceptions/1/decision', { decision: 'MAYBE', reason: 'ab', version: -1, extra: true });
+    expect(r).toEqual(expect.arrayContaining([
+      { campo: 'decision', problema: 'valor inválido: use um de CONFIRM, DISMISS' },
+      { campo: 'reason', problema: 'muito curto: use pelo menos 3 caracteres' },
+      { campo: 'version', problema: 'deve ser maior ou igual a 0' },
+      { campo: 'extra', problema: 'campo desconhecido' },
+    ]));
+  });
+  it('non-integer version and invalid format', async () => {
+    expect(await campos('POST', '/extractions/1/approve', { version: 1.5 })).toEqual([{ campo: 'version', problema: 'deve ser um número inteiro' }]);
+    expect(await campos('POST', '/extractions/run', { contract: 'CT 018!' })).toEqual([{ campo: 'contract', problema: 'formato inválido' }]);
+  });
+  it('hand-written checks (ids, dates, filters) use the same shape and language', async () => {
+    const get = async (path: string) => (await api.call('GET', path, { token: analyst })).body.detalhes.campos;
+    expect(await get('/extractions/abc')).toEqual([{ campo: 'id', problema: 'deve ser um número inteiro positivo' }]);
+    expect(await get('/contracts/CT-001/state?executionDate=2025-02-30')).toEqual([{ campo: 'executionDate', problema: 'use uma data válida no formato AAAA-MM-DD' }]);
+    expect((await get('/exceptions?status=BOGUS'))[0].problema).toBe('valor inválido: use um de PENDING, CONFIRMED, DISMISSED');
+  });
+});
+
 describe('balance and state come from the consolidated data', () => {
   beforeEach(() => boot({}, ['CT-006', 'CT-009', 'CT-018']));
 

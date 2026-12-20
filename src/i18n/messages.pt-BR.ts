@@ -103,3 +103,82 @@ export const ERROR_MESSAGES: Record<(typeof ERROR_CODES)[number], string> = {
   INTERNAL_ERROR: 'Erro interno. Tente novamente mais tarde.',
   AI_UNAVAILABLE: 'O serviço de IA está indisponível. Nenhuma proposta foi gerada; os documentos continuam como "extração pendente" e o cálculo determinístico não foi afetado.',
 };
+
+/**
+ * Validation problems shown to the client (`detalhes.campos[].problema`), translated by KIND of zod issue so the
+ * API never leaks zod's English defaults. The { campo, problema } shape and the error codes do not change.
+ */
+export interface ValidationIssue {
+  code: string;
+  path: PropertyKey[];
+  input?: unknown;
+  expected?: string;
+  origin?: string;
+  minimum?: number | bigint;
+  maximum?: number | bigint;
+  inclusive?: boolean;
+  values?: unknown[];
+  keys?: string[];
+}
+
+export const VALIDATION_MESSAGES = {
+  missing: 'campo obrigatório',
+  notObject: 'o corpo da requisição deve ser um objeto JSON',
+  wrongType: { string: 'deve ser um texto', number: 'deve ser um número', int: 'deve ser um número inteiro', boolean: 'deve ser verdadeiro ou falso', object: 'deve ser um objeto JSON', array: 'deve ser uma lista', other: 'tipo de valor inválido' },
+  empty: 'não pode ser vazio',
+  tooShort: (n: number) => `muito curto: use pelo menos ${n} caracteres`,
+  tooLong: (n: number) => `muito longo: use no máximo ${n} caracteres`,
+  tooFewItems: (n: number) => `use pelo menos ${n} itens`,
+  tooManyItems: (n: number) => `use no máximo ${n} itens`,
+  numberMin: (n: number, inclusive: boolean) => (inclusive ? `deve ser maior ou igual a ${n}` : `deve ser maior que ${n}`),
+  numberMax: (n: number, inclusive: boolean) => (inclusive ? `deve ser menor ou igual a ${n}` : `deve ser menor que ${n}`),
+  invalidOption: (values: unknown[]) => `valor inválido: use um de ${values.map(String).join(', ')}`,
+  invalidFormat: 'formato inválido',
+  unknownField: 'campo desconhecido',
+  other: 'valor inválido',
+} as const;
+
+/** Problems found by hand-written checks of path and query parameters (same { campo, problema } shape). */
+export const PARAM_PROBLEMS = {
+  idNotInteger: 'deve ser um número inteiro positivo',
+  dateInvalid: 'use uma data válida no formato AAAA-MM-DD',
+  option: (values: string[]) => VALIDATION_MESSAGES.invalidOption(values),
+} as const;
+
+const MSG = VALIDATION_MESSAGES;
+const num = (v: number | bigint | undefined) => Number(v ?? 0);
+
+function problemFor(i: ValidationIssue): string {
+  // zod reports a missing enum value as invalid_value and other missing values as invalid_type; both have no input.
+  if ((i.code === 'invalid_type' || i.code === 'invalid_value') && i.input === undefined) return MSG.missing;
+  switch (i.code) {
+    case 'invalid_type': {
+      if (i.path.length === 0) return MSG.notObject;
+      const kind = (i.expected ?? 'other') as keyof typeof MSG.wrongType;
+      return MSG.wrongType[kind] ?? MSG.wrongType.other;
+    }
+    case 'too_small':
+      if (i.origin === 'string') return num(i.minimum) <= 1 ? MSG.empty : MSG.tooShort(num(i.minimum));
+      if (i.origin === 'array') return MSG.tooFewItems(num(i.minimum));
+      return MSG.numberMin(num(i.minimum), i.inclusive !== false);
+    case 'too_big':
+      if (i.origin === 'string') return MSG.tooLong(num(i.maximum));
+      if (i.origin === 'array') return MSG.tooManyItems(num(i.maximum));
+      return MSG.numberMax(num(i.maximum), i.inclusive !== false);
+    case 'invalid_value':
+      return MSG.invalidOption(i.values ?? []);
+    case 'invalid_format':
+      return MSG.invalidFormat;
+    default:
+      return MSG.other;
+  }
+}
+
+/** Issues -> [{ campo, problema }]. An unknown key becomes one entry per key, named after the key. */
+export function validationDetails(issues: ValidationIssue[]): { campo: string; problema: string }[] {
+  return issues.flatMap((i) =>
+    i.code === 'unrecognized_keys'
+      ? (i.keys ?? []).map((k) => ({ campo: [...i.path, k].join('.'), problema: MSG.unknownField }))
+      : [{ campo: i.path.length ? i.path.join('.') : '(corpo)', problema: problemFor(i) }],
+  );
+}
