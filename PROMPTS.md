@@ -135,3 +135,18 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 - As contas (730 h/mês, HA, armazenamento, ociosidade do Cloud Run, cotas gratuitas) foram feitas à mão a partir dos preços lidos; as premissas de dimensionamento (tamanho do banco, tráfego da API, volume de consultas ao BigQuery) são minhas, não medições, e o texto diz isso.
 - O Redis aparece como linha **opcional**: não está implementado, e o documento mostra o total com e sem ele.
 - Fora da conta, por não terem sido consultados: balanceador, Cloud Armor, Logging, Secret Manager, Artifact Registry e tráfego de saída.
+
+## Prompt 12 — Três correções (2026-12-19)
+
+**Entrada (resumo fiel):** (1) `scripts/mutate.mjs` travava no mutante `retry-no-cap` (laço infinito, sleep falso que nunca cede ao event loop) e deixava o código mutado: sleep falso que cede e guarda no teste, `timeout` por mutante tratado como "morto por timeout", restauração sempre (try/finally e SIGINT/SIGTERM), recusar rodar com working tree sujo nos arquivos a mutar, e provar interrompendo o script. (2) Regra de execução em vigência/suspensão deve usar o líquido (faturas menos estornos) por boletim, sem exceção se o líquido for zero. (3) Evitar ponto flutuante em quantidade e no SLA crítico, e somar o impacto de várias linhas a preços diferentes cada uma pelo seu preço. Um commit pequeno por correção, com teste de regressão.
+
+**Resultado:**
+1. Script de mutação reescrito: processo assíncrono (não `spawnSync`) com timer de timeout (120 s unitário, 400 s integração; estouro = "killed (timeout)"), `try/finally` mais handlers de `exit`, SIGINT, SIGTERM e SIGHUP, recusa se `git status` dos arquivos a mutar estiver sujo (código de saída 2). O teste de retry agora cede ao event loop (`setImmediate`) e tem guarda contra mais tentativas que o limite. Prova: com o script rodando mutantes de integração, mandei SIGINT e depois SIGTERM no meio; os dois terminaram com código 130, o arquivo mutado foi restaurado e `git status` ficou limpo, sem processo de jest órfão. `retry-no-cap` agora é morto em cerca de 1 s.
+2. `executionValidity` soma faturas menos estornos por boletim; líquido ≤ 0 não gera exceção. Testes: 100% estornada, parcial (impacto líquido), outros códigos da regra, estorno maior que a fatura, estorno de outro boletim. Premissa registrada no DECISIONS.md.
+3. `toMilli` e `toHundredths` (inteiros escalados) nas regras de quantidade e nas duas de SLA; impacto do excesso valorado linha a linha. Testes: 0,1 + 0,2 contra 0,3, excesso de um milésimo, estorno, preços diferentes, meio centavo, fronteiras de SLA com deflator decimal.
+
+**Ajustes manuais / ressalvas:**
+- Usei `spawn` assíncrono com timer em vez de `spawnSync` com `timeout`: com `spawnSync` o laço fica bloqueado e os handlers de SIGTERM nunca rodam; um `kill` só no processo pai deixaria o arquivo mutado. O efeito pedido (timeout por mutante) é o mesmo.
+- "Somar cada linha pelo seu preço" admite mais de uma leitura. Escolhi: a quantidade medida cobre as primeiras linhas faturadas e o excesso são as últimas, cada uma ao seu preço; estorno retira da linha mais recente. É a leitura mais literal e dá o mesmo resultado de antes quando o excesso cabe na última linha. Está no DECISIONS.md como premissa (13d).
+- Procurei um caso em que o ponto flutuante errasse a subtração do SLA (por exemplo 98,35 − 0,35) e não achei nenhum com valores de até 3 casas: a subtração em `double` saiu exata. Os testes de fronteira do SLA protegem a regra e a consistência entre as duas regras (89,996), mas o erro de ponto flutuante real que reproduzi foi o da soma de quantidades (0,1 + 0,2).
+- O primeiro mutante de arredondamento sobreviveu porque meu teste só tinha um resultado exato; acrescentei o caso de meio centavo.
