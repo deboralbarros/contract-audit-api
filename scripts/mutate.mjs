@@ -101,7 +101,7 @@ const MUTANTS = [
   { id: 'login-unknown-user-accepted', integration: true, file: 'src/modules/auth/auth.ts', from: 'if (!user || !ok)', to: 'if (user && !ok)', test: '' },
   { id: 'decision-no-optimistic-lock', integration: true, file: 'src/modules/api/decision.service.ts', from: "where: { id, version: expectedVersion, status: 'PENDING' },", to: 'where: { id },', test: '' },
   { id: 'decision-not-audited', integration: true, file: 'src/modules/api/decision.service.ts', from: "await tx.auditLog.create({\n        data: { actor, action: `EXCEPTION_", to: "await Promise.resolve({\n        data: { actor, action: `EXCEPTION_", test: '' },
-  { id: 'state-uses-today', integration: true, file: 'src/modules/api/query.service.ts', from: 'resolveStateAt(audit.contract, audit.events, executionDate)', to: 'resolveStateAt(audit.contract, audit.events, this.today)', test: '' },
+  { id: 'state-uses-today', integration: true, file: 'src/modules/api/query.service.ts', from: 'resolveStateAt(contract, events, executionDate)', to: 'resolveStateAt(contract, events, this.today)', test: '' },
   { id: 'error-leaks-internal', integration: true, file: 'src/http/error.filter.ts', from: "mensagem: ERROR_MESSAGES.INTERNAL_ERROR, detalhes: {} });\n  }", to: "mensagem: String(err), detalhes: {} });\n  }", test: '' },
   // --- OpenAPI completeness ---
   { id: 'docs-route-without-auth', integration: true, file: 'src/modules/api/controllers.ts', from: "@Secured() @ApiErrors('CONTRACT_NOT_FOUND', 'INTERNAL_ERROR')\n  @Get('contracts/:code/balance')", to: "@ApiErrors('CONTRACT_NOT_FOUND', 'INTERNAL_ERROR')\n  @Get('contracts/:code/balance')", test: '' },
@@ -124,6 +124,11 @@ const MUTANTS = [
   { id: 'sla-hundredths-truncated', file: 'src/core/money/scaled.ts', from: 'Math.round(pct * 100)', to: 'Math.trunc(pct * 100)', test: 'rules' },
   { id: 'sla-critical-boundary-inclusive', file: 'src/core/rules/packs/telecom.ts', from: 'effective100 < SLA_CRITICAL_BELOW_PCT * 100', to: 'effective100 <= SLA_CRITICAL_BELOW_PCT * 100', test: 'rules' },
   { id: 'sla-critical-without-deflator', file: 'src/core/rules/packs/telecom.ts', from: 'toHundredths(m.slaPct) - toHundredths(ctx.params.slaDeflatorPp)', to: 'toHundredths(m.slaPct)', test: 'rules' },
+  // --- audit review findings ---
+  { id: 'balance-exception-id-only-balance-code', integration: true, file: 'src/modules/api/query.service.ts', from: "code: { in: ['BALANCE_EXCEEDED', 'EXTENSION_WITHOUT_FUNDS'] }", to: "code: 'BALANCE_EXCEEDED'", test: '' },
+  { id: 'addenda-limit-as-float', file: 'src/core/rules/general/contract-rules.ts', from: 'if (BigInt(total) * 10000n <= BigInt(c.ceilingCents) * limit100) return [];', to: 'if ((total / c.ceilingCents) * 100 <= ctx.params.addendumLimitPct) return [];', test: 'rules' },
+  { id: 'review-cleared-for-whole-document', file: 'src/core/audit/audit-contract.ts', from: 'e.sourceRef === x.source && coversClause(e.quote, x.excerpt)', to: 'e.sourceRef === x.source', test: 'rules' },
+  { id: 'inconsistent-extension-applied', file: 'src/core/normalize/contract.ts', from: '    extensionEndDate = null;\n', to: '', test: 'rules' },
 ];
 
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // e.g. ONLY='^ai-|^approval-' to rerun a subset

@@ -8,12 +8,14 @@ export const addendaAboveLimit: Rule = {
     const c = ctx.contract;
     const total = (c.addendum1Cents ?? 0) + (c.addendum2Cents ?? 0);
     if (c.ceilingCents <= 0 || total <= 0) return [];
-    const pct = (total / c.ceilingCents) * 100;
-    if (pct <= ctx.params.addendumLimitPct) return [];
+    // Integers only: total/ceiling <= limit%  <=>  total * 10000 <= ceiling * limit(in hundredths of a point).
+    const limit100 = BigInt(toHundredths(ctx.params.addendumLimitPct));
+    if (BigInt(total) * 10000n <= BigInt(c.ceilingCents) * limit100) return [];
+    const pct = (total / c.ceilingCents) * 100; // display only
     const f: Finding = {
       code: 'ADDENDA_ABOVE_LIMIT', severity: 'MEDIUM', ruleId: 'general.addenda-above-limit',
       subjectType: 'CONTRACT', subjectId: c.code,
-      impactCents: total - Math.floor((c.ceilingCents * ctx.params.addendumLimitPct) / 100),
+      impactCents: total - Number((BigInt(c.ceilingCents) * limit100) / 10000n),
       evidence: { addendaCents: total, ceilingCents: c.ceilingCents, pct: Math.round(pct * 100) / 100, limitPct: ctx.params.addendumLimitPct },
     };
     return [f];

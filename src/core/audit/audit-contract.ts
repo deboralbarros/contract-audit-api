@@ -1,5 +1,6 @@
 import { checkOpeningBalance, LedgerEntry, OpeningCheck } from '../balance/ledger';
 import { IsoDate } from '../dates/br-date';
+import { datesWritten } from '../legal-text/long-form-dates';
 import { parseLegalText } from '../legal-text/parse-legal-text';
 import { normalizeContractRow, RawContractRow } from '../normalize/contract';
 import {
@@ -54,6 +55,18 @@ export interface AuditResult {
   measurements: Measurement[];
   invoices: Invoice[];
   links: Map<number, InvoiceLink>;
+}
+
+const squash = (t: string) => t.normalize('NFC').replace(/\s+/g, ' ').trim().replace(/[.;]$/, '');
+
+/** The approved quote and the flagged clause overlap: one contains the other, or every date written in the clause is in the quote. */
+function coversClause(quote: string, excerpt: string): boolean {
+  const q = squash(quote);
+  const c = squash(excerpt);
+  if (q.length > 0 && c.length > 0 && (q.includes(c) || c.includes(q))) return true;
+  const inClause = datesWritten(c);
+  const inQuote = new Set(datesWritten(q));
+  return inClause.length > 0 && inClause.every((d) => inQuote.has(d));
 }
 
 /**
@@ -119,10 +132,10 @@ export function auditContract(bundle: ContractBundle, engine: RuleEngine, today:
     }
   }
 
-  // A long-form date the parser could not read, once a manager approved what the AI read from that same
-  // document, is no longer pending review.
-  const resolvedSources = new Set(bundle.approvedEvents.map((e) => e.sourceRef));
-  const openReviews = reviews.filter((x) => !(x.code === 'UNRECOGNIZED_DATE_TEXT' && resolvedSources.has(x.source)));
+  // A long-form date the parser could not read is resolved only by an approved event that came from THAT clause of
+  // THAT document: same source, and the approved quote covers the clause (or the dates written in it). Other
+  // unreadable clauses in the same document stay in the review queue.
+  const openReviews = reviews.filter((x) => !(x.code === 'UNRECOGNIZED_DATE_TEXT' && bundle.approvedEvents.some((e) => e.sourceRef === x.source && coversClause(e.quote, x.excerpt))));
 
   return {
     contract, events: timeline.events, priceBook, ledger, findings, reviews: openReviews, opening, parseReports,

@@ -297,6 +297,73 @@ describe('quantity and linkage', () => {
   });
 });
 
+describe('addenda limit is compared in integers', () => {
+  const pack = (limit: number) => new RuleEngine(new PackRegistry([{ category: 'LIM', params: { addendumLimitPct: limit } }]));
+  const run = (limit: number, add: string) =>
+    codes(auditContract(cleanBundle({ category: 'LIM', contract: { vl_teto_inicial: '100000.00', vl_aditivo_1: add, vl_saldo_calculado: '100000.00' } }), pack(limit), TODAY));
+  it('exactly at the limit is allowed even where the float division drifts (28% reads 28.000000000000004)', () => {
+    expect((28000 / 100000) * 100).toBeGreaterThan(28); // the trap
+    expect(run(28, '28000.00')).toEqual([]);
+  });
+  it('one cent above the limit is flagged, with the impact of the excess', () => {
+    expect(run(28, '28000.01')).toEqual(['ADDENDA_ABOVE_LIMIT']);
+    const r = auditContract(cleanBundle({ category: 'LIM', contract: { vl_teto_inicial: '100000.00', vl_aditivo_1: '28000.01', vl_saldo_calculado: '100000.00' } }), pack(28), TODAY);
+    expect(r.findings.find((f) => f.code === 'ADDENDA_ABOVE_LIMIT')?.impactCents).toBe(1);
+  });
+  it('a decimal limit works too', () => {
+    expect(run(12.5, '12500.00')).toEqual([]);
+    expect(run(12.5, '12500.01')).toEqual(['ADDENDA_ABOVE_LIMIT']);
+  });
+});
+
+describe('an inconsistent extension date is reviewed, never applied', () => {
+  it('extension ending before the original end does not shorten the term', () => {
+    const r = audit(cleanBundle({
+      contract: { dt_fim_orig: '31/12/2025', dt_prorrogacao_fim: '30/06/2025' },
+      measurements: [meas({ dt_execucao_servico: '10/09/2025' })],
+    }));
+    expect(reviewCodes(r)).toContain('INCONSISTENT_DATE');
+    expect(codes(r)).toEqual([]); // 10/09/2025 is inside the ORIGINAL term; no EXECUTION_OUT_OF_TERM
+    expect(r.contract.extensionEndDate).toBeNull();
+  });
+  it('a consistent extension still extends the term', () => {
+    const r = audit(cleanBundle({
+      contract: { dt_fim_orig: '31/12/2025', dt_prorrogacao_fim: '30/06/2026' },
+      measurements: [meas({ dt_execucao_servico: '10/03/2026' })],
+    }));
+    expect(reviewCodes(r)).toEqual([]);
+  });
+});
+
+describe('an approval clears only the clause it came from', () => {
+  const text = 'Aditivo nº 1 com efeitos financeiros a partir de 1º de março de 2025.\nFica suspensa a execução entre 12 de fevereiro de 2025 e 20 de fevereiro de 2025.';
+  const base = { contract: { vl_aditivo_1: '20000.00', vl_saldo_calculado: '100000.00' }, documents: [doc(7, 'ADITIVO', text)] };
+  const addendumApproval = { type: 'ADDENDUM_EFFECT' as const, addendumIndex: 1 as const, startDate: '2025-03-01', endDate: null, sourceRef: 'ged:7' };
+  const unrecognized = (r: ReturnType<typeof audit>) => r.reviews.filter((x) => x.code === 'UNRECOGNIZED_DATE_TEXT').map((x) => x.excerpt);
+
+  it('two unreadable clauses in one document: approving one leaves the other pending', () => {
+    expect(unrecognized(audit(cleanBundle(base)))).toHaveLength(2);
+    const r = audit(cleanBundle({ ...base, approvedEvents: [{ ...addendumApproval, quote: 'efeitos financeiros a partir de 1º de março de 2025' }] }));
+    expect(unrecognized(r)).toHaveLength(1);
+    expect(unrecognized(r)[0]).toContain('suspensa');
+  });
+  it('approving both clears both', () => {
+    const r = audit(cleanBundle({ ...base, approvedEvents: [
+      { ...addendumApproval, quote: 'efeitos financeiros a partir de 1º de março de 2025' },
+      { type: 'SUSPENSION', addendumIndex: null, startDate: '2025-02-12', endDate: '2025-02-20', sourceRef: 'ged:7', quote: 'entre 12 de fevereiro de 2025 e 20 de fevereiro de 2025' },
+    ] }));
+    expect(unrecognized(r)).toEqual([]);
+  });
+  it('a quote that differs in wording still clears the clause when it holds the same dates', () => {
+    const r = audit(cleanBundle({ ...base, approvedEvents: [{ ...addendumApproval, quote: 'Aditivo nº 1 com efeitos financeiros a partir de 1º de março de 2025.' }] }));
+    expect(unrecognized(r)).toHaveLength(1);
+  });
+  it('a quote from the same document that covers an unrelated clause clears nothing', () => {
+    const r = audit(cleanBundle({ ...base, approvedEvents: [{ ...addendumApproval, quote: 'texto que não está em nenhuma cláusula marcada' }] }));
+    expect(unrecognized(r)).toHaveLength(2);
+  });
+});
+
 describe('decimals are compared as scaled integers, not floats', () => {
   const qtyCase = (measured: string, billed: string[]) =>
     audit(cleanBundle({

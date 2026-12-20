@@ -33,14 +33,17 @@ export function normalizeContractRow(row: RawContractRow): { input: ContractInpu
 
   const startDate = date('dt_inicio_orig', row.dt_inicio_orig);
   const originalEndDate = date('dt_fim_orig', row.dt_fim_orig);
-  const extensionEndDate = date('dt_prorrogacao_fim', row.dt_prorrogacao_fim);
+  let extensionEndDate = date('dt_prorrogacao_fim', row.dt_prorrogacao_fim);
 
+  // An extension that ends BEFORE the original end is contradictory: it goes to review and is NOT applied, so it
+  // cannot shorten the term (never presume which of the two dates is the typo).
   if (originalEndDate && extensionEndDate && extensionEndDate < originalEndDate) {
     reviews.push({
       code: 'INCONSISTENT_DATE',
       source: 'tb_contratos_mestre.dt_prorrogacao_fim',
       excerpt: `${extensionEndDate} < ${originalEndDate}`,
     });
+    extensionEndDate = null;
   }
 
   return {
