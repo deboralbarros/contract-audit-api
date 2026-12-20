@@ -10,7 +10,8 @@
     "test:unit": "jest --selectProjects unit",
     "test:integration": "jest --selectProjects integration",
     "test:mutation": "node scripts/mutate.mjs",
-    "db:migrate": "prisma migrate deploy"
+    "db:migrate": "prisma migrate deploy",
+    "seed:generate": "tsc -p tsconfig.seed.json && node build/seed/seed/generate.js"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",

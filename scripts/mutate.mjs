@@ -59,6 +59,12 @@ const MUTANTS = [
   { id: 'ingest-reversal-sign', integration: true, file: 'src/modules/ingestion/persist.ts', from: "i.type === 'REVERSAL' ? -i.totalCents : i.totalCents", to: 'i.totalCents', test: '' },
   { id: 'ingest-stale-exception-not-deactivated', integration: true, file: 'src/modules/ingestion/persist.ts', from: 'naturalKey: { notIn: found } }, data: { active: false } }', to: 'naturalKey: { notIn: found } }, data: {} }', test: '' },
   { id: 'ingest-not-transactional', integration: true, file: 'src/modules/ingestion/ingestion.service.ts', from: 'await persistAudit(tx,', to: 'await persistAudit(this.prisma as never,', test: '' },
+  // --- seed ---
+  { id: 'seed-parser-boilerplate-flagged', file: 'src/core/legal-text/parse-legal-text.ts', from: 'if (CONDITIONAL_RE.test(f) && d.raw.length === 0 && !LONG_FORM_DATE_RE.test(f)) continue;', to: '', test: 'seed' },
+  { id: 'seed-parser-heading-flagged', file: 'src/core/legal-text/parse-legal-text.ts', from: 'if (d.raw.length === 0 && clause === clause.toUpperCase()) continue;', to: '', test: 'seed' },
+  { id: 'seed-clean-contract-gets-an-exception', file: 'seed/data.ts', from: "inv(103, '4500010102', 103, 'FATURA', '05/04/2025', 60, 1500)", to: "inv(103, '4500010102', 103, 'FATURA', '05/04/2025', 60, 1510)", test: 'seed' },
+  { id: 'seed-drift-from-committed-sql', file: 'seed/data.ts', from: "meas(101, 'FIB-INSTAL', '14/02/2025', '17/02/2025', 40, 99.5)", to: "meas(101, 'FIB-INSTAL', '14/02/2025', '17/02/2025', 41, 99.5)", test: 'seed' },
+  { id: 'seed-coverage-edge-case-dropped', file: 'seed/data.ts', from: "edgeCases: ['orphan-invoice']", to: "edgeCases: ['price-above-lpu']", test: 'seed' },
 ];
 
 let survived = 0;

@@ -73,6 +73,9 @@ export function parseLegalText(text: string | null | undefined): LegalParseResul
     const negated = /\b(nao|sem)\b[^.;]{0,25}(suspens|suspend|encerr|rescis)/.test(f);
     if (negated) continue;
 
+    // An all-caps clause with no date is a heading (e.g. "CLÁUSULA 4ª — DA SUSPENSÃO"), not a statement.
+    if (d.raw.length === 0 && clause === clause.toUpperCase()) continue;
+
     // General clauses with no concrete date are contract boilerplate: not an event, not worth a review.
     if (CONDITIONAL_RE.test(f) && d.raw.length === 0 && !LONG_FORM_DATE_RE.test(f)) continue;
 

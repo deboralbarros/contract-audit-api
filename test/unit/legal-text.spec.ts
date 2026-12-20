@@ -109,6 +109,10 @@ describe('parseLegalText', () => {
       const r = parseLegalText('Caso necessário, a execução será suspensa a partir de 10 de junho de 2025.');
       expect(r.reviews[0].code).toBe('UNRECOGNIZED_DATE_TEXT');
     });
+    it('headings are not statements, but an all-caps clause with dates still is', () => {
+      expect(parseLegalText('CLÁUSULA 4ª — DA SUSPENSÃO')).toEqual({ events: [], reviews: [] });
+      expect(parseLegalText('SUSPENSO DE 10/05/2025 A 20/05/2025').events).toHaveLength(1);
+    });
     it('a term extension is not an addendum effect', () => {
       expect(parseLegalText('TERMO ADITIVO Nº 1 prorroga o prazo de vigência até 31/12/2025, sem acréscimo de valor.')).toEqual({ events: [], reviews: [] });
     });
