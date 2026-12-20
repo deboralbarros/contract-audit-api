@@ -32,3 +32,11 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 **Resultado:** script de sondagem com `fetch` direto, chave enviada pelo header `x-goog-api-key` e nunca impressa. Endpoint `v1beta` respondeu 200; o modelo existe; structured output (`responseMimeType` + `responseSchema`) devolveu JSON válido com citações literais; `usageMetadata` informa os tokens.
 
 **Ajustes manuais:** nenhum.
+
+## Prompt 4 — Núcleo determinístico (2026-12-19)
+
+**Entrada (resumo fiel):** seguir para o núcleo (linha do tempo, preço vigente, parser jurídico, saldo). Exigências para os documentos: registrar no ARCHITECTURE.md que a latência do Gemini foi medida só com texto curto e que o teto de tokens por execução protege contra documentos grandes; no FinOps, preço com fonte e data da consulta, rotulado como estimativa; `verify-gemini.ts` fora dos testes automáticos.
+
+**Resultado:** módulos em `src/core` (datas, dinheiro, normalização do contrato, parser do texto jurídico, linha do tempo e estado na data de execução, versões de preço, razão de saldo e estornos), com testes unitários, um teste de pureza do núcleo e `scripts/mutate.mjs` (mutação manual).
+
+**Ajustes manuais:** a primeira rodada de mutação deixou 4 mutantes vivos; reforcei os testes para 3 deles (ano bissexto de 1900/2000, saldo exatamente zero, estorno igual à fatura). O quarto é equivalente (a sobreposição de preços já é aparada antes da consulta) e ficou documentado no script.

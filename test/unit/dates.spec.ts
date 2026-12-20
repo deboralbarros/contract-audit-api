@@ -4,8 +4,9 @@ describe('parseBrDate (strict DD/MM/YYYY)', () => {
   it('parses valid dates', () => {
     expect(parseBrDate('01/03/2025')).toBe('2025-03-01');
     expect(parseBrDate(' 29/02/2024 ')).toBe('2024-02-29');
+    expect(parseBrDate('29/02/2000')).toBe('2000-02-29'); // divisible by 400 is leap
   });
-  it.each(['31/02/2025', '29/02/2023', '00/01/2025', '15/13/2025', '1/1/2025', '2025-01-01', '31/04/2025', '', 'abc'])(
+  it.each(['31/02/2025', '29/02/2023', '00/01/2025', '15/13/2025', '1/1/2025', '2025-01-01', '31/04/2025', '29/02/1900', '', 'abc'])(
     'rejects %p',
     (raw) => expect(parseBrDate(raw)).toBeNull(),
   );
