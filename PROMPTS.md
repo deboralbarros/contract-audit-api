@@ -151,18 +151,18 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 - Procurei um caso em que o ponto flutuante errasse a subtração do SLA (por exemplo 98,35 − 0,35) e não achei nenhum com valores de até 3 casas: a subtração em `double` saiu exata. Os testes de fronteira do SLA protegem a regra e a consistência entre as duas regras (89,996), mas o erro de ponto flutuante real que reproduzi foi o da soma de quantidades (0,1 + 0,2).
 - O primeiro mutante de arredondamento sobreviveu porque meu teste só tinha um resultado exato; acrescentei o caso de meio centavo.
 
-## Prompt 13 — Achados da auditoria externa (2026-12-19)
 
-**Entrada:** relatório de auditoria do repositório contra o PDF (nota 9,5), com seis pontos: (1) `exceptionId: null` no saldo de CT-006, (2) `/state` recalculando a partir da origem em vez das tabelas consolidadas, (3) `addendaAboveLimit` em ponto flutuante, (4) `UNRECOGNIZED_DATE_TEXT` suprimido por documento inteiro, (5) prorrogação inconsistente ainda encurtando o prazo, (6) container rodando como root com devDependencies.
+## Prompt 14 — Fechamento das correções da revisão (2026-12-19)
 
-**Como tratei:** reproduzi cada ponto antes de corrigir. O (3) foi confirmado: `(28000 / 100000) * 100` dá `28.000000000000004`. Um commit por grupo, com teste de regressão e mutante.
-1. `balance()` busca `BALANCE_EXCEEDED` ou `EXTENSION_WITHOUT_FUNDS`. Teste com CT-006.
-2. `/state` agora lê `audit.contract` e os eventos vigentes (`superseded_at IS NULL`) e usa o `resolveStateAt` puro: concorda com `/timeline` e `/balance`, não relê a origem. Teste: muda a origem sem reingerir e o estado não muda; depois da ingestão, muda.
-3. Limite de aditivos comparado em inteiros (`BigInt`, centésimos de ponto), inclusive o impacto. Teste na fronteira de 28% (exato passa, um centavo acima é exceção) e com limite decimal.
-4. Uma revisão só é limpa se o evento aprovado vier **daquela cláusula**: mesma fonte e a citação aprovada contém o trecho marcado (ou o contrário, ou todas as datas escritas no trecho estão na citação). Testes com duas cláusulas no mesmo documento.
-5. Prorrogação anterior ao fim original continua indo para revisão (`INCONSISTENT_DATE`) e deixa de ser aplicada (`extensionEndDate = null`): nunca presumo qual das duas datas é o erro, e o prazo original vale.
-6. Imagem dividida em alvos `init` (node_modules completo, precisa do CLI do Prisma para migrar) e `api` (`npm ci --omit=dev`), os dois com `USER node` e arquivos com `--chown`. Verifiquei no compose do zero (id = `node`, ingestão e usuários criados) e acrescentei um teste que lê o Dockerfile e o compose.
+**Entrada (resumo fiel):** seis defeitos encontrados em revisão, um commit pequeno com teste de regressão cada, suíte inteira passando, seed com o mesmo conjunto de exceções (CT-001 sem nenhuma), `ARCHITECTURE.pdf` em no máximo 3 páginas, mutação completa e `git status` limpo ao final: (1) `exceptionId` nulo no saldo do CT-006; (2) prorrogação anterior ao fim original encurtando o prazo; (3) revisão `UNRECOGNIZED_DATE_TEXT` suprimida por documento inteiro; (4) limite de aditivos em ponto flutuante; (5) `/state` relendo a origem (se fosse grande demais, não fazer e registrar); (6) registrar no DECISIONS.md, como evolução de produção, imagens separadas sem root e sem devDependencies, e paginação.
 
-**Ressalvas:**
-- O `api` ainda contém `prisma` e `typescript`, porque o próprio `@prisma/client` os traz como dependências; o que saiu foram Jest, ts-jest e o restante das devDependencies (a imagem encolheu pouco, de 954 MB para 854 MB). O Dockerfile diz isso.
-- No (4), uma citação aprovada que atravessa duas frases sem conter nenhuma delas por inteiro nem todas as datas dela não limpa a revisão. Prefiro deixar uma revisão a mais na fila do que apagar uma indevidamente.
+**Resultado:** os itens 1 a 5 já tinham sido corrigidos na rodada anterior (Prompt 13), a partir do relatório de auditoria, com um mutante para cada um. Nesta rodada:
+- Item 2: acrescentei ao teste a asserção que faltava, pedida explicitamente: o estado entre as duas datas (2025-07-01, 2025-09-10, 2025-12-31) continua `IN_FORCE` com o fim original, 2026-01-01 é `OUT_OF_TERM`, e a revisão `INCONSISTENT_DATE` segue aberta.
+- Item 5 não era grande demais; foi feito (lê `audit.contract` e os eventos com `superseded_at IS NULL`).
+- Item 6: seção "Evolução de produção" no DECISIONS.md.
+- Mutação completa rodada; `git status` limpo; PDF com 3 páginas.
+
+**Ajustes manuais / ressalvas:**
+- O item 6 pedia as imagens como evolução, mas eu já as tinha implementado no Prompt 13 (alvos `init` e `api`, usuário `node`, `api` só com dependências de produção). O DECISIONS.md diz o que existe e o que falta: a imagem `api` ainda traz `prisma` e `typescript`, porque o `@prisma/client` os puxa. Paginação não foi implementada, só registrada.
+- A mutação completa acusou um mutante antigo (`rule-addenda-limit-boundary`) como "pattern not found": o código que ele mutava foi reescrito no item 4. Atualizei o padrão para a comparação inteira; ele morreu. É a segunda vez que uma refatoração deixa um padrão de mutante desatualizado (a primeira foi no Prompt 12); o script trata esse caso como sobrevivente justamente para isso não passar despercebido.
+- Interrompi uma espera longa pelo resultado da mutação e depois confirmei, antes de continuar, que o processo ainda estava rodando e não iniciei uma segunda cópia.
