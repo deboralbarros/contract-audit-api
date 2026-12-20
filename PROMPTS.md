@@ -54,3 +54,7 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 **Resultado:** DECISIONS.md iniciado com as premissas de cálculo; motor de regras em `src/core/rules` (ver commits seguintes).
 
 **Ajustes manuais:** nenhum até aqui.
+
+**Resultado do Prompt 5:** motor em `src/core/rules` (interface `Rule`, regras gerais em `general/`, packs TELECOM e OBRAS, `PackRegistry`, `RuleEngine`), normalização dos demais registros de origem e `auditContract`, função pura que roda o fluxo completo de um contrato. Testes de cenário em `test/unit/rules.spec.ts` (contrato limpo nas três categorias com zero exceções e zero revisões; LIMPEZA sem pack; categoria nova só por registro de pack).
+
+**Ajustes manuais do Prompt 5:** a mutação manual (24 mutantes novos) deixou 2 vivos: o estorno nunca gera exceção de saldo e o vínculo por inferência exige a mesma quantidade. Acrescentei um teste para cada um e todos passaram a ser mortos. O erro de tipo do helper de teste (`Omit` em `contract`) foi corrigido à mão.

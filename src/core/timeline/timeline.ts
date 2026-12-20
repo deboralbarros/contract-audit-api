@@ -79,6 +79,8 @@ export function buildTimeline(
 
   for (const p of parsed) {
     if (p.type === 'EFEITO_ADITIVO') continue;
+    // The same clause can appear in the contract notes and in a GED document: keep one.
+    if (events.some((e) => e.type === p.type && e.effectiveDate === p.startDate && e.endDate === p.endDate)) continue;
     push({
       type: p.type, effectiveDate: p.startDate, endDate: p.endDate, origin: 'TEXTO_PARSEADO',
       sourceRef: p.sourceRef, quote: p.quote,

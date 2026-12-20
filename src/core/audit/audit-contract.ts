@@ -1,0 +1,113 @@
+import { checkOpeningBalance, LedgerEntry, OpeningCheck } from '../balance/ledger';
+import { IsoDate } from '../dates/br-date';
+import { parseLegalText } from '../legal-text/parse-legal-text';
+import { normalizeContractRow, RawContractRow } from '../normalize/contract';
+import {
+  normalizeInvoices, normalizeLpuRows, normalizeMeasurements,
+  RawInvoiceRow, RawLpuRow, RawMeasurementRow,
+} from '../normalize/rows';
+import { buildPriceBook, PriceBook } from '../pricing/price-versions';
+import { buildRuleContext } from '../rules/context';
+import { RuleEngine } from '../rules/engine';
+import { Finding } from '../rules/types';
+import { ApprovedEvent, buildTimeline, SourcedParsedEvent } from '../timeline/timeline';
+import { ceilingAt } from '../timeline/state';
+import { ContractInput, ReviewItem, TimelineEvent } from '../types';
+
+export interface GedDocument {
+  id: number;
+  type: string;
+  text: string | null;
+}
+
+/** Everything the source holds about one contract, as read (dates still text, money still decimal). */
+export interface ContractBundle {
+  contract: RawContractRow;
+  lpu: RawLpuRow[];
+  measurements: RawMeasurementRow[];
+  invoices: RawInvoiceRow[];
+  documents: GedDocument[];
+  /** AI-proposed events already approved by a manager. */
+  approvedEvents: ApprovedEvent[];
+}
+
+export interface ParseReport {
+  sourceRef: string;
+  eventCount: number;
+  reviews: ReviewItem[];
+}
+
+export interface AuditResult {
+  contract: ContractInput;
+  events: TimelineEvent[];
+  priceBook: PriceBook;
+  ledger: LedgerEntry[];
+  findings: Finding[];
+  reviews: ReviewItem[];
+  opening: OpeningCheck | null;
+  /** Per text source, what the deterministic parser understood and what it could not. */
+  parseReports: ParseReport[];
+}
+
+/**
+ * Pure end-to-end audit of one contract: normalize, parse legal text, build the timeline, resolve
+ * prices, run the category rules. No I/O, no clock: "today" is injected. No AI participates.
+ */
+export function auditContract(bundle: ContractBundle, engine: RuleEngine, today: IsoDate): AuditResult {
+  const reviews: ReviewItem[] = [];
+  const { input: contract, reviews: contractReviews } = normalizeContractRow(bundle.contract);
+  reviews.push(...contractReviews);
+
+  // Deterministic text parsing over the notes and every GED document.
+  const sources: { ref: string; text: string | null }[] = [
+    { ref: 'ds_obs_juridica', text: contract.legalNotes },
+    ...bundle.documents.map((d) => ({ ref: `ged:${d.id}`, text: d.text })),
+  ];
+  let parsed: SourcedParsedEvent[] = [];
+  const parseReports: ParseReport[] = [];
+  for (const s of sources) {
+    const r = parseLegalText(s.text);
+    parsed.push(...r.events.map((e) => ({ ...e, sourceRef: s.ref })));
+    const rev = r.reviews.map<ReviewItem>((x) => ({ code: x.code, source: s.ref, excerpt: x.excerpt, rawDates: x.rawDates }));
+    reviews.push(...rev);
+    parseReports.push({ sourceRef: s.ref, eventCount: r.events.length, reviews: rev });
+  }
+  // Different sources stating different cutoffs: do not choose one.
+  const cutoffs = [...new Set(parsed.filter((e) => e.type === 'ENCERRAMENTO').map((e) => e.startDate))];
+  if (cutoffs.length > 1) {
+    reviews.push({ code: 'CORTE_CONFLITANTE', source: 'multiplas fontes', excerpt: cutoffs.join(' / '), rawDates: cutoffs });
+    parsed = parsed.filter((e) => e.type !== 'ENCERRAMENTO');
+  }
+
+  const timeline = buildTimeline(contract, parsed, bundle.approvedEvents);
+  reviews.push(...timeline.reviews);
+
+  const lpu = normalizeLpuRows(bundle.lpu, today);
+  const priceBook = buildPriceBook(contract.code, lpu.rows);
+  const meas = normalizeMeasurements(bundle.measurements, today);
+  const inv = normalizeInvoices(bundle.invoices, today);
+  reviews.push(...lpu.reviews, ...priceBook.reviews, ...meas.reviews, ...inv.reviews);
+
+  let ledger: LedgerEntry[] = [];
+  const findings = engine.run(contract.category, (params) => {
+    const built = buildRuleContext({
+      contract, events: timeline.events, priceBook, measurements: meas.rows, invoices: inv.rows, params, today,
+    });
+    reviews.push(...built.reviews);
+    ledger = built.ctx.ledger;
+    return built.ctx;
+  });
+
+  let opening: OpeningCheck | null = null;
+  if (contract.startDate) {
+    opening = checkOpeningBalance(contract.declaredInitialBalanceCents, ceilingAt(contract, timeline.events, contract.startDate));
+    if (opening.diverges) {
+      reviews.push({
+        code: 'SALDO_INICIAL_DIVERGENTE', source: 'tb_contratos_mestre.vl_saldo_calculado',
+        excerpt: `declarado ${opening.declaredCents} x calculado ${opening.computedCents}`,
+      });
+    }
+  }
+
+  return { contract, events: timeline.events, priceBook, ledger, findings, reviews, opening, parseReports };
+}
