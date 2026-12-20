@@ -7,3 +7,6 @@ coverage/
 build/
 src/infra/prisma/generated/
 build/
+
+# Enunciado do desafio (material da empresa, nao versionado)
+Desafio_Tecnico_Engenharia_Arquitetura.pdf
