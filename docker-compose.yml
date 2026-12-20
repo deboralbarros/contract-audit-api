@@ -43,7 +43,9 @@ services:
       retries: 20
 
   init:
-    build: .
+    build:
+      context: .
+      target: init
     command: ["sh", "docker/init.sh"]
     environment: *app-env
     depends_on:
@@ -52,7 +54,9 @@ services:
     restart: "no"
 
   api:
-    build: .
+    build:
+      context: .
+      target: api
     environment: *app-env
     ports:
       - "${API_PORT:-3002}:3002"

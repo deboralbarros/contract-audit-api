@@ -150,3 +150,19 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 - "Somar cada linha pelo seu preço" admite mais de uma leitura. Escolhi: a quantidade medida cobre as primeiras linhas faturadas e o excesso são as últimas, cada uma ao seu preço; estorno retira da linha mais recente. É a leitura mais literal e dá o mesmo resultado de antes quando o excesso cabe na última linha. Está no DECISIONS.md como premissa (13d).
 - Procurei um caso em que o ponto flutuante errasse a subtração do SLA (por exemplo 98,35 − 0,35) e não achei nenhum com valores de até 3 casas: a subtração em `double` saiu exata. Os testes de fronteira do SLA protegem a regra e a consistência entre as duas regras (89,996), mas o erro de ponto flutuante real que reproduzi foi o da soma de quantidades (0,1 + 0,2).
 - O primeiro mutante de arredondamento sobreviveu porque meu teste só tinha um resultado exato; acrescentei o caso de meio centavo.
+
+## Prompt 13 — Achados da auditoria externa (2026-12-19)
+
+**Entrada:** relatório de auditoria do repositório contra o PDF (nota 9,5), com seis pontos: (1) `exceptionId: null` no saldo de CT-006, (2) `/state` recalculando a partir da origem em vez das tabelas consolidadas, (3) `addendaAboveLimit` em ponto flutuante, (4) `UNRECOGNIZED_DATE_TEXT` suprimido por documento inteiro, (5) prorrogação inconsistente ainda encurtando o prazo, (6) container rodando como root com devDependencies.
+
+**Como tratei:** reproduzi cada ponto antes de corrigir. O (3) foi confirmado: `(28000 / 100000) * 100` dá `28.000000000000004`. Um commit por grupo, com teste de regressão e mutante.
+1. `balance()` busca `BALANCE_EXCEEDED` ou `EXTENSION_WITHOUT_FUNDS`. Teste com CT-006.
+2. `/state` agora lê `audit.contract` e os eventos vigentes (`superseded_at IS NULL`) e usa o `resolveStateAt` puro: concorda com `/timeline` e `/balance`, não relê a origem. Teste: muda a origem sem reingerir e o estado não muda; depois da ingestão, muda.
+3. Limite de aditivos comparado em inteiros (`BigInt`, centésimos de ponto), inclusive o impacto. Teste na fronteira de 28% (exato passa, um centavo acima é exceção) e com limite decimal.
+4. Uma revisão só é limpa se o evento aprovado vier **daquela cláusula**: mesma fonte e a citação aprovada contém o trecho marcado (ou o contrário, ou todas as datas escritas no trecho estão na citação). Testes com duas cláusulas no mesmo documento.
+5. Prorrogação anterior ao fim original continua indo para revisão (`INCONSISTENT_DATE`) e deixa de ser aplicada (`extensionEndDate = null`): nunca presumo qual das duas datas é o erro, e o prazo original vale.
+6. Imagem dividida em alvos `init` (node_modules completo, precisa do CLI do Prisma para migrar) e `api` (`npm ci --omit=dev`), os dois com `USER node` e arquivos com `--chown`. Verifiquei no compose do zero (id = `node`, ingestão e usuários criados) e acrescentei um teste que lê o Dockerfile e o compose.
+
+**Ressalvas:**
+- O `api` ainda contém `prisma` e `typescript`, porque o próprio `@prisma/client` os traz como dependências; o que saiu foram Jest, ts-jest e o restante das devDependencies (a imagem encolheu pouco, de 954 MB para 854 MB). O Dockerfile diz isso.
+- No (4), uma citação aprovada que atravessa duas frases sem conter nenhuma delas por inteiro nem todas as datas dela não limpa a revisão. Prefiro deixar uma revisão a mais na fila do que apagar uma indevidamente.
