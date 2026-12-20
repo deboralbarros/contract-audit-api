@@ -46,7 +46,7 @@ export function buildPriceBook(contractCode: string, rows: PriceRow[]): PriceBoo
       const next = list[i + 1];
       let resolvedTo = cur.validTo;
       if (next) {
-        const closeBeforeNext = addDays(next.validFrom, -1);
+        const closeBeforeNext = next.validFrom;
         if (resolvedTo === null) resolvedTo = closeBeforeNext;
         else if (resolvedTo > closeBeforeNext) {
           // Explicit end overlaps the next version: the later version wins, and a human looks at it.
