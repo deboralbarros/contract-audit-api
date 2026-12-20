@@ -2,7 +2,7 @@
 // Manual mutation check: breaks a rule on purpose, runs the related tests, and requires them to FAIL.
 // Usage: node scripts/mutate.mjs   (exit code 1 if any mutant survives)
 import { readFileSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 
 const MUTANTS = [
   { id: 'date-leap-year', file: 'src/core/dates/br-date.ts', from: 'y % 4 === 0 && y % 100 !== 0', to: 'y % 4 === 0', test: 'dates' },
@@ -113,19 +113,61 @@ const MUTANTS = [
   { id: 'ai-outage-not-503', integration: true, file: 'src/modules/api/controllers.ts', from: 'summary.failed === summary.considered', to: 'false', test: '' },
 ];
 
-let survived = 0;
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // e.g. ONLY='^ai-|^approval-' to rerun a subset
-for (const m of MUTANTS) {
-  if (only && !only.test(m.id)) continue;
+const selected = MUTANTS.filter((m) => !only || only.test(m.id));
+const TIMEOUT_MS = { unit: 120_000, integration: 400_000 }; // a mutant that hangs (infinite loop) counts as killed
+
+// (d) Refuse to start if a file we are about to mutate has uncommitted changes: restoring "the original" would
+// then be ambiguous, and a crash could lose real work.
+const files = [...new Set(selected.map((m) => m.file))];
+const dirty = spawnSync('git', ['status', '--porcelain', '--', ...files], { encoding: 'utf8' });
+if (dirty.status !== 0) { console.error('git status failed: run this inside the repository'); process.exit(2); }
+if (dirty.stdout.trim() !== '') {
+  console.error(`Refusing to run: uncommitted changes in files that would be mutated:\n${dirty.stdout}Commit or stash them first.`);
+  process.exit(2);
+}
+
+// (c) The original is ALWAYS put back: after every mutant (finally), on exit, and on SIGINT/SIGTERM/SIGHUP.
+let current = null; // { file, original } while a mutant is applied
+let child = null;
+const restore = () => {
+  if (current) { writeFileSync(current.file, current.original); current = null; }
+};
+process.on('exit', restore);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(sig, () => {
+    if (child) child.kill('SIGKILL');
+    restore();
+    console.error(`\n${sig}: original restored, aborting`);
+    process.exit(130);
+  });
+}
+
+// Async (not spawnSync) so the signal handlers above can actually run while jest is busy.
+const runJest = (args, timeoutMs) =>
+  new Promise((resolve) => {
+    child = spawn(process.execPath, ['node_modules/jest/bin/jest.js', ...args, '--silent', '--runInBand'], { stdio: 'ignore' });
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, timeoutMs);
+    child.on('exit', (code, signal) => { clearTimeout(timer); child = null; resolve({ code, signal, timedOut }); });
+  });
+
+let survived = 0;
+for (const m of selected) {
   const original = readFileSync(m.file, 'utf8');
   if (!original.includes(m.from)) { console.log(`?? ${m.id}: pattern not found`); survived++; continue; }
-  writeFileSync(m.file, original.replace(m.from, m.to));
-  const args = m.integration ? ['jest', '--selectProjects', 'integration', '--silent'] : ['jest', '--selectProjects', 'unit', `test/unit/${m.test}`, '--silent'];
-  const r = spawnSync('npx', args, { encoding: 'utf8' });
-  writeFileSync(m.file, original);
-  const killed = r.status !== 0;
-  if (!killed) survived++;
-  console.log(`${killed ? 'killed  ' : 'SURVIVED'} ${m.id}`);
+  let verdict;
+  try {
+    current = { file: m.file, original };
+    writeFileSync(m.file, original.replace(m.from, m.to));
+    const args = m.integration ? ['--selectProjects', 'integration'] : ['--selectProjects', 'unit', `test/unit/${m.test}`];
+    const r = await runJest(args, m.integration ? TIMEOUT_MS.integration : TIMEOUT_MS.unit);
+    verdict = r.timedOut ? 'killed (timeout)' : r.code !== 0 ? 'killed' : 'SURVIVED';
+  } finally {
+    restore();
+  }
+  if (verdict === 'SURVIVED') survived++;
+  console.log(`${verdict.padEnd(16)} ${m.id}`);
 }
 console.log(survived === 0 ? '\nall mutants killed' : `\n${survived} mutant(s) survived`);
 process.exit(survived === 0 ? 0 : 1);

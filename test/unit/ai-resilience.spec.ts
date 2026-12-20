@@ -1,9 +1,22 @@
 import { AiCircuitOpenError, AiHttpError, AiInvalidOutputError, AiNetworkError, AiTimeoutError } from '../../src/infra/ai/errors';
 import { CircuitBreaker, withRetry } from '../../src/infra/ai/resilience';
 
+// The fake sleep records the delay and yields to the event loop, so a retry loop that never stops cannot starve
+// the test runner (and the mutation script's timeout can fire). It also stops runaway loops by itself.
 const opts = (delays: number[] = []) => ({
-  maxAttempts: 3, baseDelayMs: 100, maxDelayMs: 1000, random: () => 1, sleep: async (ms: number) => { delays.push(ms); },
+  maxAttempts: 3, baseDelayMs: 100, maxDelayMs: 1000, random: () => 1,
+  sleep: async (ms: number) => {
+    delays.push(ms);
+    if (delays.length > 20) throw new Error('safety guard: retrying without a limit');
+    await new Promise((r) => setImmediate(r));
+  },
 });
+
+/** Fails forever, but a plain Error (not retriable) once the allowed attempts are exceeded, so "no cap" cannot loop. */
+const failsUntilOverLimit = (limit: number, make: () => Error) => {
+  let calls = 0;
+  return async () => { if (++calls > limit) throw new Error(`safety guard: ${calls} attempts, limit is ${limit}`); throw make(); };
+};
 
 describe('withRetry: backoff only for recoverable errors', () => {
   it('retries timeouts, 429, 5xx and network errors with exponential backoff, then succeeds', async () => {
@@ -17,7 +30,7 @@ describe('withRetry: backoff only for recoverable errors', () => {
   });
   it('caps the delay and gives up after maxAttempts, rethrowing the last error', async () => {
     const delays: number[] = [];
-    await expect(withRetry(async () => { throw new AiNetworkError('down'); }, { ...opts(delays), maxAttempts: 5, maxDelayMs: 300 })).rejects.toBeInstanceOf(AiNetworkError);
+    await expect(withRetry(failsUntilOverLimit(5, () => new AiNetworkError('down')), { ...opts(delays), maxAttempts: 5, maxDelayMs: 300 })).rejects.toBeInstanceOf(AiNetworkError);
     expect(delays).toEqual([100, 200, 300, 300]);
   });
   it.each([new AiHttpError(400, 'bad'), new AiHttpError(401, 'key'), new AiHttpError(404, 'model'), new AiInvalidOutputError('x'), new Error('bug')])(
