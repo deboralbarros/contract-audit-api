@@ -1,7 +1,7 @@
 import { PackRegistry } from '../../src/core/rules/registry';
 import { RuleEngine } from '../../src/core/rules/engine';
 import { auditContract } from '../../src/core/audit/audit-contract';
-import { audit, cleanBundle, codes, inv, lpu, meas, reviewCodes, TODAY } from '../fixtures/builders';
+import { audit, cleanBundle, codes, doc, inv, lpu, meas, reviewCodes, TODAY } from '../fixtures/builders';
 
 describe('clean contract (control): zero exceptions and zero reviews', () => {
   it.each(['CLEANING', 'TELECOM', 'WORKS'])('category %s', (category) => {
@@ -57,11 +57,11 @@ describe('suspension in free text', () => {
     expect(codes(r)).toEqual([]);
   });
   it('a suspension stated only in a GED document is also applied', () => {
-    const r = audit(cleanBundle({ documents: [{ id: 5, type: 'ADITIVO', text }] }));
+    const r = audit(cleanBundle({ documents: [doc(5, 'ADITIVO', text)] }));
     expect(codes(r)).toEqual(['EXECUTION_DURING_SUSPENSION']);
   });
   it('the same clause in notes and GED does not duplicate the event', () => {
-    const r = audit(cleanBundle({ contract: { ds_obs_juridica: text }, documents: [{ id: 5, type: 'ADITIVO', text }] }));
+    const r = audit(cleanBundle({ contract: { ds_obs_juridica: text }, documents: [doc(5, 'ADITIVO', text)] }));
     expect(r.events.filter((e) => e.type === 'SUSPENSION')).toHaveLength(1);
   });
 });
@@ -346,7 +346,7 @@ describe('dirty data goes to review, never to a guess', () => {
   it('conflicting cutoffs between sources: no cutoff applied, reviewed', () => {
     const r = audit(cleanBundle({
       contract: { ds_obs_juridica: 'Data de corte: 31/03/2025.' },
-      documents: [{ id: 1, type: 'TERMO', text: 'Data de corte: 30/04/2025.' }],
+      documents: [doc(1, 'TERMO', 'Data de corte: 30/04/2025.')],
       measurements: [meas({ dt_execucao_servico: '01/06/2025' })],
     }));
     expect(reviewCodes(r)).toContain('CONFLICTING_CUTOFF');

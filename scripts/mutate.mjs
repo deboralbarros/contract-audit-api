@@ -51,6 +51,14 @@ const MUTANTS = [
   { id: 'balance-one-per-contract-subject', file: 'src/core/rules/general/balance-rules.ts', from: "subjectType: 'CONTRACT', subjectId: ctx.contract.code,", to: "subjectType: 'INVOICE_ENTRY', subjectId: String(inv.id),", test: 'rules' },
   { id: 'label-parity-missing-label', file: 'src/i18n/messages.pt-BR.ts', from: "  SLA_CRITICAL: 'SLA efetivo em nível crítico',\n", to: '', test: 'messages-parity' },
   { id: 'label-parity-orphan-label', file: 'src/i18n/messages.pt-BR.ts', from: "LOW: 'Baixa' };", to: "LOW: 'Baixa', EXTRA: 'x' } as any;", test: 'messages-parity' },
+  // --- ingestion (integration, needs the compose db) ---
+  { id: 'ingest-advisory-lock-removed', integration: true, file: 'src/modules/ingestion/ingestion.service.ts', from: "await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'contract:' + code}, 0))`;", to: '', test: '' },
+  { id: 'ingest-unchanged-not-skipped', integration: true, file: 'src/modules/ingestion/ingestion.service.ts', from: 'existing?.sourceHash === hash', to: 'false', test: '' },
+  { id: 'ingest-overwrites-human-status', integration: true, file: 'src/modules/ingestion/persist.ts', from: 'impactCents: toBig(f.impactCents), evidence: json(f.evidence), active: true, lastDetectedAt: now,', to: "impactCents: toBig(f.impactCents), evidence: json(f.evidence), active: true, lastDetectedAt: now, status: 'PENDING' as const, version: 0,", test: '' },
+  { id: 'ingest-events-not-superseded', integration: true, file: 'src/modules/ingestion/persist.ts', from: 'data: { supersededAt: now } });', to: 'data: {} });', test: '' },
+  { id: 'ingest-reversal-sign', integration: true, file: 'src/modules/ingestion/persist.ts', from: "i.type === 'REVERSAL' ? -i.totalCents : i.totalCents", to: 'i.totalCents', test: '' },
+  { id: 'ingest-stale-exception-not-deactivated', integration: true, file: 'src/modules/ingestion/persist.ts', from: 'naturalKey: { notIn: found } }, data: { active: false } }', to: 'naturalKey: { notIn: found } }, data: {} }', test: '' },
+  { id: 'ingest-not-transactional', integration: true, file: 'src/modules/ingestion/ingestion.service.ts', from: 'await persistAudit(tx,', to: 'await persistAudit(this.prisma as never,', test: '' },
 ];
 
 let survived = 0;
@@ -58,7 +66,8 @@ for (const m of MUTANTS) {
   const original = readFileSync(m.file, 'utf8');
   if (!original.includes(m.from)) { console.log(`?? ${m.id}: pattern not found`); survived++; continue; }
   writeFileSync(m.file, original.replace(m.from, m.to));
-  const r = spawnSync('npx', ['jest', `test/unit/${m.test}`, '--silent'], { encoding: 'utf8' });
+  const args = m.integration ? ['jest', '--selectProjects', 'integration', '--silent'] : ['jest', '--selectProjects', 'unit', `test/unit/${m.test}`, '--silent'];
+  const r = spawnSync('npx', args, { encoding: 'utf8' });
   writeFileSync(m.file, original);
   const killed = r.status !== 0;
   if (!killed) survived++;

@@ -2,11 +2,15 @@
   "name": "contract-audit-api",
   "version": "0.1.0",
   "private": true,
-  "description": "Backend de auditoria contratual: consolidação temporal, saldo, motor de regras por categoria e extração incremental com IA sob aprovação humana.",
+  "description": "Backend de auditoria contratual: consolida\u00e7\u00e3o temporal, saldo, motor de regras por categoria e extra\u00e7\u00e3o incremental com IA sob aprova\u00e7\u00e3o humana.",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
+    "build": "prisma generate && tsc -p tsconfig.build.json",
     "test": "jest",
-    "test:core": "jest test/unit"
+    "postinstall": "prisma generate",
+    "test:unit": "jest --selectProjects unit",
+    "test:integration": "jest --selectProjects integration",
+    "test:mutation": "node scripts/mutate.mjs",
+    "db:migrate": "prisma migrate deploy"
   },
   "devDependencies": {
     "@types/jest": "^30.0.0",
@@ -18,9 +22,15 @@
     "typescript": "^5.9.3"
   },
   "dependencies": {
+    "@nestjs/common": "^11.2.14",
+    "@nestjs/core": "^11.2.14",
+    "@nestjs/platform-express": "^11.2.14",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "dotenv": "^18.0.10",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
   }
 }

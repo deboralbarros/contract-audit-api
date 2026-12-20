@@ -66,3 +66,15 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 **Resultado:** renomeação em massa por mapa de tokens (códigos, estados, eventos, origens, severidades, tipos de alvo, ids de regra, categorias do seed `TELECOM`/`WORKS`/`CLEANING`), enums como arrays em tempo de execução, regra de saldo reescrita (uma exceção por contrato), `src/i18n/messages.pt-BR.ts` e `test/unit/messages-parity.spec.ts`.
 
 **Ajustes manuais:** a renomeação automática trocou também os valores da coluna de origem `tp_movimento` (`FATURA`/`ESTORNO`); revertidos à mão, pois são valores da origem convertidos na normalização. Na reescrita do saldo, dois mutantes sobreviventes eram equivalentes (estorno não inicia violação; `breaker` preenchido implica saldo ainda negativo): simplifiquei o código em vez de manter a checagem morta.
+
+## Prompt 7 — Prisma, migrations e ingestão (2026-12-19)
+
+**Entrada:** "então siga para o Prisma" (fim do Prompt 6): `db pull` para `src`, schema `audit` com migrations, repositório e ingestão idempotente por contrato com advisory lock.
+
+**Resultado:** `prisma/schema.prisma` (5 modelos de `src` vindos do `db pull` + 14 modelos de `audit`), migrations `0000_src_mirror` e `0001_audit_init`, `IngestionService`, leitor da origem, persistência por upsert, e a suíte de integração com banco de teste próprio (`contract_audit_test`).
+
+**Ajustes manuais / decisões que tomei contra o padrão:**
+- O `npm` instalou o Prisma `8.0.0-rc.45` (tag `latest`), com CLI diferente (sem `db pull`/`migrate`). Troquei por `7.10.1`, a última estável.
+- O Nest `12` é só ESM e quebrou o Jest em CommonJS; fixei a série `11.2.14`.
+- O SQL de migração gerado pelo Prisma tentava criar as tabelas de `src` e o schema; separei em duas migrations, a primeira protegida por verificação de existência, porque `audit_owner` não tem direitos de DDL em `src`.
+- O teste de rollback original falhava antes de qualquer escrita, então não provava nada; criei uma costura `afterPersist` que falha depois de todas as escritas, e um mutante (`persistAudit` fora da transação) que ele mata.

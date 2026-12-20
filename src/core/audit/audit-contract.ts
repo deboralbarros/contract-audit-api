@@ -9,7 +9,8 @@ import {
 import { buildPriceBook, PriceBook } from '../pricing/price-versions';
 import { buildRuleContext } from '../rules/context';
 import { RuleEngine } from '../rules/engine';
-import { Finding } from '../rules/types';
+import { Invoice, Measurement } from '../normalize/rows';
+import { Finding, InvoiceLink } from '../rules/types';
 import { ApprovedEvent, buildTimeline, SourcedParsedEvent } from '../timeline/timeline';
 import { ceilingAt } from '../timeline/state';
 import { ContractInput, ReviewItem, TimelineEvent } from '../types';
@@ -17,6 +18,9 @@ import { ContractInput, ReviewItem, TimelineEvent } from '../types';
 export interface GedDocument {
   id: number;
   type: string;
+  fileName: string;
+  /** Raw DD/MM/YYYY upload date from the source. */
+  uploadedAt: string | null;
   text: string | null;
 }
 
@@ -47,6 +51,10 @@ export interface AuditResult {
   opening: OpeningCheck | null;
   /** Per text source, what the deterministic parser understood and what it could not. */
   parseReports: ParseReport[];
+  /** Normalized source rows and how each invoice entry was linked to a bulletin. */
+  measurements: Measurement[];
+  invoices: Invoice[];
+  links: Map<number, InvoiceLink>;
 }
 
 /**
@@ -89,12 +97,14 @@ export function auditContract(bundle: ContractBundle, engine: RuleEngine, today:
   reviews.push(...lpu.reviews, ...priceBook.reviews, ...meas.reviews, ...inv.reviews);
 
   let ledger: LedgerEntry[] = [];
+  let links = new Map<number, InvoiceLink>();
   const findings = engine.run(contract.category, (params) => {
     const built = buildRuleContext({
       contract, events: timeline.events, priceBook, measurements: meas.rows, invoices: inv.rows, params, today,
     });
     reviews.push(...built.reviews);
     ledger = built.ctx.ledger;
+    links = built.ctx.links;
     return built.ctx;
   });
 
@@ -109,5 +119,8 @@ export function auditContract(bundle: ContractBundle, engine: RuleEngine, today:
     }
   }
 
-  return { contract, events: timeline.events, priceBook, ledger, findings, reviews, opening, parseReports };
+  return {
+    contract, events: timeline.events, priceBook, ledger, findings, reviews, opening, parseReports,
+    measurements: meas.rows, invoices: inv.rows, links,
+  };
 }

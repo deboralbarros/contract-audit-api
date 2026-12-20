@@ -40,3 +40,5 @@ export const engine = () => new RuleEngine(defaultRegistry());
 export const audit = (b: ContractBundle): AuditResult => auditContract(b, engine(), TODAY);
 export const codes = (r: AuditResult) => r.findings.map((f) => f.code).sort();
 export const reviewCodes = (r: AuditResult) => r.reviews.map((x) => x.code).sort();
+
+export const doc = (id: number, type: string, text: string | null) => ({ id, type, fileName: `doc-${id}.txt`, uploadedAt: '01/01/2025', text });
