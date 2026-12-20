@@ -83,3 +83,22 @@ export const SUBJECT_LABELS: Labels<typeof SUBJECT_TYPES> = {
 /** Label for any code; unknown codes are returned as-is so nothing disappears silently. */
 export const labelFor = (code: string): string =>
   ({ ...FINDING_LABELS, ...REVIEW_LABELS } as Record<string, string>)[code] ?? code;
+
+/** Client-facing error messages. Codes stay in English; the parity test fails if one has no text. */
+export const ERROR_CODES = [
+  'VERSION_CONFLICT', 'EXTRACTION_NOT_FOUND', 'EXCEPTION_NOT_FOUND', 'CONTRACT_NOT_FOUND',
+  'INVALID_CREDENTIALS', 'FORBIDDEN_ROLE', 'UNAUTHENTICATED', 'INVALID_REQUEST', 'ROUTE_NOT_FOUND', 'INTERNAL_ERROR',
+] as const;
+
+export const ERROR_MESSAGES: Record<(typeof ERROR_CODES)[number], string> = {
+  VERSION_CONFLICT: 'O registro foi alterado por outra pessoa ou já foi decidido. Recarregue e tente novamente.',
+  EXTRACTION_NOT_FOUND: 'Extração não encontrada.',
+  EXCEPTION_NOT_FOUND: 'Exceção não encontrada.',
+  CONTRACT_NOT_FOUND: 'Contrato não encontrado.',
+  INVALID_CREDENTIALS: 'Usuário ou senha inválidos.',
+  FORBIDDEN_ROLE: 'Seu perfil não tem permissão para esta operação.',
+  UNAUTHENTICATED: 'Autenticação necessária: envie um token válido no cabeçalho Authorization.',
+  INVALID_REQUEST: 'Requisição inválida. Veja os detalhes.',
+  ROUTE_NOT_FOUND: 'Rota não encontrada.',
+  INTERNAL_ERROR: 'Erro interno. Tente novamente mais tarde.',
+};

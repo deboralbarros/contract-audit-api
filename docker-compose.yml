@@ -13,6 +13,15 @@ x-app-env: &app-env
   GEMINI_TIMEOUT_TOTAL_MS: ${GEMINI_TIMEOUT_TOTAL_MS:-30000}
   AI_MAX_TOKENS_PER_RUN: ${AI_MAX_TOKENS_PER_RUN:-200000}
   AI_MAX_COST_USD_PER_RUN: ${AI_MAX_COST_USD_PER_RUN:-1.00}
+  AI_MAX_OUTPUT_TOKENS: ${AI_MAX_OUTPUT_TOKENS:-2048}
+  AI_PRICE_INPUT_PER_M_USD: ${AI_PRICE_INPUT_PER_M_USD:-0.30}
+  AI_PRICE_OUTPUT_PER_M_USD: ${AI_PRICE_OUTPUT_PER_M_USD:-2.50}
+  AI_RETRY_MAX_ATTEMPTS: ${AI_RETRY_MAX_ATTEMPTS:-3}
+  AI_RETRY_BASE_DELAY_MS: ${AI_RETRY_BASE_DELAY_MS:-500}
+  AI_BREAKER_FAILURE_THRESHOLD: ${AI_BREAKER_FAILURE_THRESHOLD:-5}
+  AI_BREAKER_COOLDOWN_MS: ${AI_BREAKER_COOLDOWN_MS:-60000}
+  DEMO_MANAGER_PASSWORD: ${DEMO_MANAGER_PASSWORD:?set in .env}
+  DEMO_ANALYST_PASSWORD: ${DEMO_ANALYST_PASSWORD:?set in .env}
 
 services:
   db:
@@ -41,6 +50,21 @@ services:
       db:
         condition: service_healthy
     restart: "no"
+
+  api:
+    build: .
+    environment: *app-env
+    ports:
+      - "${API_PORT:-3002}:3002"
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
 
 volumes:
   dbdata:

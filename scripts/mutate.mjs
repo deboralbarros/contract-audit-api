@@ -94,7 +94,9 @@ const MUTANTS = [
 ];
 
 let survived = 0;
+const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // e.g. ONLY='^ai-|^approval-' to rerun a subset
 for (const m of MUTANTS) {
+  if (only && !only.test(m.id)) continue;
   const original = readFileSync(m.file, 'utf8');
   if (!original.includes(m.from)) { console.log(`?? ${m.id}: pattern not found`); survived++; continue; }
   writeFileSync(m.file, original.replace(m.from, m.to));

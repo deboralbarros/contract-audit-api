@@ -10,4 +10,6 @@ npx prisma migrate deploy
 
 echo "[init] ingesting source data as app_user"
 node dist/src/cli/ingest.js
+echo "[init] creating demo users"
+node dist/src/cli/seed-users.js
 echo "[init] done"

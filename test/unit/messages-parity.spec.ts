@@ -5,7 +5,7 @@ import { CONTRACT_STATUSES } from '../../src/core/timeline/state';
 import { EVENT_ORIGINS, EVENT_TYPES, REVIEW_CODES } from '../../src/core/types';
 import { FINDING_CODES, SEVERITIES, SUBJECT_TYPES } from '../../src/core/rules/types';
 import {
-  EVENT_TYPE_LABELS, FINDING_LABELS, ORIGIN_LABELS, REVIEW_LABELS, SEVERITY_LABELS, STATUS_LABELS, SUBJECT_LABELS,
+  ERROR_CODES, ERROR_MESSAGES, EVENT_TYPE_LABELS, FINDING_LABELS, ORIGIN_LABELS, REVIEW_LABELS, SEVERITY_LABELS, STATUS_LABELS, SUBJECT_LABELS,
 } from '../../src/i18n/messages.pt-BR';
 
 const cases: [string, readonly string[], Record<string, string>][] = [
@@ -16,6 +16,7 @@ const cases: [string, readonly string[], Record<string, string>][] = [
   ['event origins', EVENT_ORIGINS, ORIGIN_LABELS],
   ['severities', SEVERITIES, SEVERITY_LABELS],
   ['subject types', SUBJECT_TYPES, SUBJECT_LABELS],
+  ['API error codes', ERROR_CODES, ERROR_MESSAGES],
 ];
 
 describe('pt-BR label parity', () => {
@@ -35,6 +36,13 @@ describe('pt-BR label parity', () => {
     const src = files(dir).filter((f) => !f.endsWith('types.ts')).map((f) => readFileSync(f, 'utf8')).join('\n');
     const dead = FINDING_CODES.filter((c) => !src.includes(`'${c}'`));
     expect(dead).toEqual([]);
+  });
+
+  it('every API error code is actually raised somewhere (no dead codes)', () => {
+    const dir = join(__dirname, '../../src');
+    const files = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? files(join(d, n)) : [join(d, n)]));
+    const src = files(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('messages.pt-BR.ts') && !f.includes('/generated/')).map((f) => readFileSync(f, 'utf8')).join('\n');
+    expect(ERROR_CODES.filter((c) => !src.includes(`'${c}'`))).toEqual([]);
   });
 
   it('rule ids are English, namespaced and unique', () => {
