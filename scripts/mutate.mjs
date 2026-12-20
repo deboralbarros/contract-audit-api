@@ -91,6 +91,18 @@ const MUTANTS = [
   { id: 'approval-ignores-status', integration: true, file: 'src/modules/extraction/approval.service.ts', from: "where: { id, version: expectedVersion, status: 'PENDING_REVIEW' },\n        data: { status: 'APPROVED'", to: "where: { id, version: expectedVersion },\n        data: { status: 'APPROVED'", test: '' },
   { id: 'approval-without-recalculation', integration: true, file: 'src/modules/extraction/approval.service.ts', from: 'await this.ingestion.ingestContract(contractCode);', to: '', test: '' },
   { id: 'approved-event-wrong-source-ref', integration: true, file: 'src/modules/extraction/approval.service.ts', from: 'sourceRef: `ged:${ex.document.sourceId}`', to: 'sourceRef: `ged:0`', test: '' },
+  // --- API ---
+  { id: 'jwt-expiry-ignored', file: 'src/modules/auth/token.ts', from: 'return c.exp > nowSeconds ? c : null;', to: 'return c;', test: 'auth' },
+  { id: 'jwt-signature-unchecked', file: 'src/modules/auth/token.ts', from: '!timingSafeEqual(given, expected)', to: 'false', test: 'auth' },
+  { id: 'jwt-role-unvalidated', file: 'src/modules/auth/token.ts', from: "(c.role !== 'MANAGER' && c.role !== 'ANALYST') ||", to: '', test: 'auth' },
+  { id: 'password-always-true', file: 'src/modules/auth/password.ts', from: 'return timingSafeEqual(actual, expected);', to: 'return true;', test: 'auth' },
+  { id: 'guard-roles-ignored', integration: true, file: 'src/modules/auth/auth.ts', from: 'if (roles && !roles.includes(claims.role))', to: 'if (false)', test: '' },
+  { id: 'guard-public-everything', integration: true, file: 'src/modules/auth/auth.ts', from: 'if (!claims) throw new DomainError', to: 'if (false) throw new DomainError', test: '' },
+  { id: 'login-unknown-user-accepted', integration: true, file: 'src/modules/auth/auth.ts', from: 'if (!user || !ok)', to: 'if (user && !ok)', test: '' },
+  { id: 'decision-no-optimistic-lock', integration: true, file: 'src/modules/api/decision.service.ts', from: "where: { id, version: expectedVersion, status: 'PENDING' },", to: 'where: { id },', test: '' },
+  { id: 'decision-not-audited', integration: true, file: 'src/modules/api/decision.service.ts', from: "await tx.auditLog.create({\n        data: { actor, action: `EXCEPTION_", to: "await Promise.resolve({\n        data: { actor, action: `EXCEPTION_", test: '' },
+  { id: 'state-uses-today', integration: true, file: 'src/modules/api/query.service.ts', from: 'resolveStateAt(audit.contract, audit.events, executionDate)', to: 'resolveStateAt(audit.contract, audit.events, this.today)', test: '' },
+  { id: 'error-leaks-internal', integration: true, file: 'src/http/error.filter.ts', from: "mensagem: ERROR_MESSAGES.INTERNAL_ERROR, detalhes: {} });\n  }", to: "mensagem: String(err), detalhes: {} });\n  }", test: '' },
 ];
 
 let survived = 0;

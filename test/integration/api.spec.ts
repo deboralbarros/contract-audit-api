@@ -222,6 +222,14 @@ describe('AI extraction through the API', () => {
     expect((await api.call('GET', '/exceptions?contract=CT-009', { token: analyst })).body).toHaveLength(1);
   });
 
+  it('an unexpected bug becomes a generic 500 and never leaks internals', async () => {
+    await boot({ gemini: { model: 'broken', extract: async () => { throw new Error('secret internal detail postgres://user:pw@host'); } } });
+    const r = await api.call('POST', '/extractions/run', { token: manager, body: {} });
+    expect(r.status).toBe(500);
+    expect(r.body).toEqual({ codigo: 'INTERNAL_ERROR', mensagem: 'Erro interno. Tente novamente mais tarde.', detalhes: {} });
+    expect(JSON.stringify(r.body)).not.toContain('secret');
+  });
+
   it('approving an unknown extraction is a 404', async () => {
     await run();
     expect((await api.call('POST', '/extractions/999999/approve', { token: manager, body: { version: 0 } })).body.codigo).toBe('EXTRACTION_NOT_FOUND');
