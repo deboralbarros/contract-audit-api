@@ -169,3 +169,16 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 - No (3), uma citação aprovada que atravessa duas frases sem conter nenhuma delas por inteiro nem todas as datas dela não limpa a revisão. Prefiro deixar uma revisão a mais na fila do que apagar uma indevidamente.
 - A mutação completa acusou um mutante antigo (`rule-addenda-limit-boundary`) como "pattern not found": o código que ele mutava foi reescrito no item 4. Atualizei o padrão para a comparação inteira e ele morreu. É a segunda vez que uma refatoração deixa um padrão de mutante desatualizado (a primeira foi no Prompt 12); o script conta esse caso como sobrevivente justamente para isso não passar despercebido.
 - Interrompi uma espera longa pelo resultado da mutação e, antes de continuar, confirmei que o processo ainda estava rodando, sem iniciar uma segunda cópia.
+
+## Prompt 14 — Mensagens de validação em pt-BR (2026-12-19)
+
+**Entrada (resumo fiel):** `detalhes.campos[].problema` saía em inglês, com a mensagem padrão do zod ("Invalid input: expected string, received undefined"). Traduzir para pt-BR, centralizado no módulo de mensagens, por tipo de erro (campo ausente, tipo errado, string vazia ou curta, número fora de faixa, enum inválido, formato inválido, campo desconhecido), sem mudar o formato `{ campo, problema }` nem os códigos; teste que provoque cada tipo e falhe se `problema` tiver palavras em inglês; suíte e mutação completas; PDF com 3 páginas; registrar aqui.
+
+**Resultado:** `validationDetails()` e `VALIDATION_MESSAGES` em `src/i18n/messages.pt-BR.ts`, traduzindo pelo `code` do issue do zod (`invalid_type`, `too_small`, `too_big`, `invalid_value`, `invalid_format`, `unrecognized_keys`). As checagens feitas à mão nos controllers (id, data, filtros) passaram a usar `PARAM_PROBLEMS`, no mesmo módulo. Testes: unitário por tipo de erro (com schemas zod reais) e pela API (login, decisão, aprovação, extração, ids, data, filtros), os dois com detector de palavras em inglês; seis mutantes novos.
+
+**Ajustes manuais / decisões contra o padrão:**
+- "Campo ausente" não vem de um único código do zod: um texto ausente é `invalid_type` e um enum ausente é `invalid_value`, ambos sem `input`. Só separei de "valor errado" passando `reportInput: true` ao `safeParse`; o teste de enum ausente pegou isso na primeira rodada.
+- "Campo desconhecido" exigia corpos estritos: antes o zod descartava campos extras em silêncio. Agora os corpos usam `.strict()` e a resposta é 422 com um item por campo desconhecido (o `campo` é o nome dele). Corpo que não é objeto usa `campo: "(corpo)"`.
+- O código do contrato em `POST /extractions/run` ganhou uma regex (`[A-Za-z0-9._-]+`), para existir um erro real de "formato inválido" na API; o seed e os testes usam códigos nesse padrão.
+- O detector de inglês ignora tokens em MAIÚSCULAS (valores de enum como `PENDING_REVIEW` são códigos). Há um teste que prova que o detector reconhece as mensagens padrão do zod, para o teste principal poder falhar de verdade.
+- Os testes de integração falharam de início com `AggregateError` no `globalSetup`: o banco do compose não estava no ar. Subi só o `db` e rodei de novo.

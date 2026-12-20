@@ -129,6 +129,13 @@ const MUTANTS = [
   { id: 'addenda-limit-as-float', file: 'src/core/rules/general/contract-rules.ts', from: 'if (BigInt(total) * 10000n <= BigInt(c.ceilingCents) * limit100) return [];', to: 'if ((total / c.ceilingCents) * 100 <= ctx.params.addendumLimitPct) return [];', test: 'rules' },
   { id: 'review-cleared-for-whole-document', file: 'src/core/audit/audit-contract.ts', from: 'e.sourceRef === x.source && coversClause(e.quote, x.excerpt)', to: 'e.sourceRef === x.source', test: 'rules' },
   { id: 'inconsistent-extension-applied', file: 'src/core/normalize/contract.ts', from: '    extensionEndDate = null;\n', to: '', test: 'rules' },
+  // --- pt-BR validation messages ---
+  { id: 'validation-missing-not-detected', file: 'src/i18n/messages.pt-BR.ts', from: "if ((i.code === 'invalid_type' || i.code === 'invalid_value') && i.input === undefined) return MSG.missing;", to: '', test: 'validation-messages' },
+  { id: 'validation-empty-as-short', file: 'src/i18n/messages.pt-BR.ts', from: 'return num(i.minimum) <= 1 ? MSG.empty : MSG.tooShort(num(i.minimum));', to: 'return MSG.tooShort(num(i.minimum));', test: 'validation-messages' },
+  { id: 'validation-unknown-key-dropped', file: 'src/i18n/messages.pt-BR.ts', from: '(i.keys ?? []).map((k)', to: '[].map((k: string)', test: 'validation-messages' },
+  { id: 'validation-range-inclusive-wrong', file: 'src/i18n/messages.pt-BR.ts', from: "(inclusive ? `deve ser maior ou igual a ${n}` : `deve ser maior que ${n}`)", to: "(inclusive ? `deve ser maior que ${n}` : `deve ser maior ou igual a ${n}`)", test: 'validation-messages' },
+  { id: 'validation-controller-uses-zod-message', integration: true, file: 'src/modules/api/controllers.ts', from: 'campos: validationDetails(r.error.issues as ValidationIssue[])', to: "campos: r.error.issues.map((i) => ({ campo: i.path.join('.'), problema: i.message }))", test: '' },
+  { id: 'validation-body-not-strict', integration: true, file: 'src/modules/api/controllers.ts', from: "decision: z.enum(['CONFIRM', 'DISMISS']), reason: z.string().trim().min(3) }).strict()", to: "decision: z.enum(['CONFIRM', 'DISMISS']), reason: z.string().trim().min(3) })", test: '' },
 ];
 
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // e.g. ONLY='^ai-|^approval-' to rerun a subset
