@@ -128,6 +128,31 @@ describe('reading the audit', () => {
   });
 });
 
+describe('balance and state come from the consolidated data', () => {
+  beforeEach(() => boot({}, ['CT-006', 'CT-009', 'CT-018']));
+
+  it('the balance links the exception also when it is EXTENSION_WITHOUT_FUNDS', async () => {
+    const b = (await api.call('GET', '/contracts/CT-006/balance', { token: analyst })).body;
+    const ex = (await api.call('GET', '/exceptions?contract=CT-006&code=EXTENSION_WITHOUT_FUNDS', { token: analyst })).body[0];
+    expect(b.exceeded).toBe(true);
+    expect(ex).toBeDefined();
+    expect(b.exceptionId).toBe(ex.id);
+    const nine = (await api.call('GET', '/contracts/CT-009/balance', { token: analyst })).body;
+    expect(nine.exceptionId).not.toBeNull(); // BALANCE_EXCEEDED still linked
+  });
+
+  it('/state agrees with /timeline and /balance even if the source changes before the next ingestion', async () => {
+    const before = (await api.call('GET', '/contracts/CT-009/state?executionDate=2025-06-01', { token: analyst })).body;
+    await db.admin.query("UPDATE src.tb_contratos_mestre SET vl_teto_inicial = '999999999.00', dt_fim_orig = '01/01/2025' WHERE cd_contrato = 'CT-009'");
+    const after = (await api.call('GET', '/contracts/CT-009/state?executionDate=2025-06-01', { token: analyst })).body;
+    expect(after).toEqual(before); // still the consolidated view, not the new source
+    expect(after.ceilingCents).toBe((await api.call('GET', '/contracts/CT-009/balance', { token: analyst })).body.ceilingCents);
+    await api.call('POST', '/ingestion/run', { token: manager });
+    const reingested = (await api.call('GET', '/contracts/CT-009/state?executionDate=2025-06-01', { token: analyst })).body;
+    expect(reingested.ceilingCents).not.toBe(before.ceilingCents); // now it follows the new source
+  });
+});
+
 describe('human decision on an exception', () => {
   beforeEach(() => boot());
   const first = async () => (await api.call('GET', '/exceptions?contract=CT-009', { token: manager })).body[0];

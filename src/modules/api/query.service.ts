@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { auditContract } from '../../core/audit/audit-contract';
+import { ContractInput, TimelineEvent } from '../../core/types';
 import { IsoDate } from '../../core/dates/br-date';
 import { RuleEngine } from '../../core/rules/engine';
 import { resolveStateAt } from '../../core/timeline/state';
@@ -7,7 +7,6 @@ import { notFound } from '../../common/errors';
 import { EVENT_TYPE_LABELS, FINDING_LABELS, ORIGIN_LABELS, REVIEW_LABELS, SEVERITY_LABELS, STATUS_LABELS, SUBJECT_LABELS } from '../../i18n/messages.pt-BR';
 import { fromIso, toIso } from '../../infra/prisma/convert';
 import { PrismaClient } from '../../infra/prisma/prisma.service';
-import { readBundle } from '../ingestion/source-reader';
 
 const label = (map: Record<string, string>, code: string) => map[code] ?? code;
 const big = (v: bigint | null) => (v === null ? null : Number(v));
@@ -65,13 +64,23 @@ export class QueryService {
     }));
   }
 
-  /** State on a given EXECUTION date (not the invoice date). Recomputed by the pure core from the source + approved events. */
+  /**
+   * State on a given EXECUTION date (not the invoice date), resolved by the pure core from the CONSOLIDATED tables
+   * (audit.contract + current audit.contract_event), so it always agrees with /timeline and /balance.
+   */
   async state(code: string, executionDate: IsoDate) {
-    await this.contractOrThrow(code);
-    const bundle = await readBundle(this.prisma, code);
-    if (!bundle) throw notFound('CONTRACT_NOT_FOUND', { code });
-    const audit = auditContract(bundle, this.engine, this.today);
-    const s = resolveStateAt(audit.contract, audit.events, executionDate);
+    const c = await this.contractOrThrow(code);
+    const rows = await this.prisma.contractEvent.findMany({ where: { contractCode: code, supersededAt: null }, orderBy: [{ effectiveDate: 'asc' }, { id: 'asc' }] });
+    const contract: ContractInput = {
+      code: c.code, category: c.category, regional: c.regional, startDate: toIso(c.startDate), originalEndDate: toIso(c.originalEndDate),
+      extensionEndDate: toIso(c.extensionEndDate), ceilingCents: Number(c.ceilingCents), addendum1Cents: big(c.addendum1Cents),
+      addendum2Cents: big(c.addendum2Cents), declaredInitialBalanceCents: big(c.declaredInitialBalanceCents), legalNotes: c.legalNotes,
+    };
+    const events: TimelineEvent[] = rows.map((e) => ({
+      type: e.type as TimelineEvent['type'], effectiveDate: toIso(e.effectiveDate) as IsoDate, endDate: toIso(e.endDate), amountCents: big(e.amountCents),
+      addendumIndex: e.addendumIndex as 1 | 2 | null, origin: e.origin as TimelineEvent['origin'], sourceRef: e.sourceRef, quote: e.quote, needsReview: e.needsReview,
+    }));
+    const s = resolveStateAt(contract, events, executionDate);
     return { ...s, statusLabel: label(STATUS_LABELS, s.status), ceilingCents: Number(s.ceilingCents) };
   }
 
@@ -79,7 +88,7 @@ export class QueryService {
     const c = await this.contractOrThrow(code);
     const entries = await this.prisma.ledgerEntry.findMany({ where: { contractCode: code }, orderBy: { seq: 'asc' } });
     const last = entries[entries.length - 1];
-    const exception = await this.prisma.auditException.findFirst({ where: { contractCode: code, code: 'BALANCE_EXCEEDED', active: true } });
+    const exception = await this.prisma.auditException.findFirst({ where: { contractCode: code, code: { in: ['BALANCE_EXCEEDED', 'EXTENSION_WITHOUT_FUNDS'] }, active: true } });
     return {
       contract: code,
       ceilingCents: last ? Number(last.ceilingCents) : Number(c.ceilingCents),
