@@ -1,3 +1,4 @@
+import { resolveStateAt } from '../../src/core/timeline/state';
 import { PackRegistry } from '../../src/core/rules/registry';
 import { telecomPack } from '../../src/core/rules/packs/telecom';
 import { RuleEngine } from '../../src/core/rules/engine';
@@ -325,6 +326,10 @@ describe('an inconsistent extension date is reviewed, never applied', () => {
     expect(reviewCodes(r)).toContain('INCONSISTENT_DATE');
     expect(codes(r)).toEqual([]); // 10/09/2025 is inside the ORIGINAL term; no EXECUTION_OUT_OF_TERM
     expect(r.contract.extensionEndDate).toBeNull();
+    // the state between the two dates stays IN_FORCE: the inconsistent date does not move the end of the term
+    for (const d of ['2025-07-01', '2025-09-10', '2025-12-31']) expect(resolveStateAt(r.contract, r.events, d)).toMatchObject({ status: 'IN_FORCE', termEnd: '2025-12-31' });
+    expect(resolveStateAt(r.contract, r.events, '2026-01-01').status).toBe('OUT_OF_TERM');
+    expect(r.reviews.filter((x) => x.code === 'INCONSISTENT_DATE')).toHaveLength(1); // the manual review stays open
   });
   it('a consistent extension still extends the term', () => {
     const r = audit(cleanBundle({

@@ -35,7 +35,7 @@ const MUTANTS = [
   { id: 'rule-inference-same-qty', file: 'src/core/rules/context.ts', from: '&& m.qty === inv.qty', to: '', test: 'rules' },
   { id: 'rule-before-bulletin-date', file: 'src/core/rules/general/quantity-rules.ts', from: 'inv.issueDate < l.measurement.approvalDate', to: 'inv.issueDate > l.measurement.approvalDate', test: 'rules' },
   { id: 'rule-orphan-flagged', file: 'src/core/rules/general/quantity-rules.ts', from: "l.status === 'ORPHAN'", to: "l.status === 'NEVER'", test: 'rules' },
-  { id: 'rule-addenda-limit-boundary', file: 'src/core/rules/general/contract-rules.ts', from: 'pct <= ctx.params.addendumLimitPct', to: 'pct < ctx.params.addendumLimitPct', test: 'rules' },
+  { id: 'rule-addenda-limit-boundary', file: 'src/core/rules/general/contract-rules.ts', from: 'BigInt(total) * 10000n <= BigInt(c.ceilingCents) * limit100', to: 'BigInt(total) * 10000n < BigInt(c.ceilingCents) * limit100', test: 'rules' },
   { id: 'rule-sla-deflator', file: 'src/core/rules/general/contract-rules.ts', from: 'toHundredths(m.slaPct) - toHundredths(ctx.params.slaDeflatorPp)', to: 'toHundredths(m.slaPct)', test: 'rules' },
   { id: 'rule-sla-boundary', file: 'src/core/rules/general/contract-rules.ts', from: 'effective100 < toHundredths(ctx.params.slaTargetPct)', to: 'effective100 <= toHundredths(ctx.params.slaTargetPct)', test: 'rules' },
   { id: 'pack-disabled-ignored', file: 'src/core/rules/engine.ts', from: '!disabled.has(r.id)', to: 'true', test: 'rules' },
