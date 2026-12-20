@@ -14,18 +14,20 @@ const BY_STATUS: Record<string, FindingCode | undefined> = {
 export const executionValidity: Rule = {
   id: 'general.execution-validity',
   evaluate(ctx) {
+    // Net per bulletin (invoices minus reversals), like the balance and quantity rules: a service that was billed
+    // and fully reversed has no financial impact, so it is not an exception.
     const billed = new Map<number, { total: number; docs: Set<string> }>();
     for (const { invoice, measurement } of ctx.links.values()) {
-      if (invoice.type !== 'INVOICE' || !measurement) continue;
+      if (!measurement) continue;
       const cur = billed.get(measurement.id) ?? { total: 0, docs: new Set<string>() };
-      cur.total += invoice.totalCents;
-      cur.docs.add(invoice.docNumber);
+      cur.total += invoice.type === 'INVOICE' ? invoice.totalCents : -invoice.totalCents;
+      if (invoice.type === 'INVOICE') cur.docs.add(invoice.docNumber);
       billed.set(measurement.id, cur);
     }
     const out: Finding[] = [];
     for (const m of ctx.measurements) {
       const b = billed.get(m.id);
-      if (!b || !m.executionDate) continue;
+      if (!b || b.total <= 0 || !m.executionDate) continue;
       const state = ctx.stateAt(m.executionDate);
       const code = BY_STATUS[state.status];
       if (!code) continue;

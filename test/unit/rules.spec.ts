@@ -66,6 +66,42 @@ describe('suspension in free text', () => {
   });
 });
 
+describe('execution validity is judged on the NET billed (invoices minus reversals)', () => {
+  const susp = 'Contrato suspenso de 01/02/2025 a 28/02/2025 por determinação da contratante.';
+  const reversal = (id: number, qty: string, total: string) =>
+    inv({ id_lancamento: id, tp_movimento: 'ESTORNO', dt_emissao_nf: '25/02/2025', qtd_faturada: qty, vl_total_movimento: total });
+
+  it('an undue invoice during a suspension that was 100% reversed is NOT an exception', () => {
+    const r = audit(cleanBundle({ contract: { ds_obs_juridica: susp }, invoices: [inv(), reversal(2, '100', '10000.00')] }));
+    expect(codes(r)).toEqual([]);
+  });
+  it('a partially reversed one is an exception for the NET amount', () => {
+    const r = audit(cleanBundle({ contract: { ds_obs_juridica: susp }, invoices: [inv(), reversal(2, '40', '4000.00')] }));
+    expect(codes(r)).toEqual(['EXECUTION_DURING_SUSPENSION']);
+    expect(r.findings[0].impactCents).toBe(600000); // 10,000.00 - 4,000.00
+  });
+  it('the same holds after the cutoff and out of term', () => {
+    const cut = 'Rescisão amigável com data de corte em 31/01/2025.';
+    expect(codes(audit(cleanBundle({ contract: { ds_obs_juridica: cut }, invoices: [inv(), reversal(2, '100', '10000.00')] })))).toEqual([]);
+    const out = audit(cleanBundle({ measurements: [meas({ dt_execucao_servico: '10/02/2026' })], invoices: [inv(), reversal(2, '30', '3000.00')] }));
+    expect(codes(out)).toEqual(['EXECUTION_OUT_OF_TERM']);
+    expect(out.findings[0].impactCents).toBe(700000);
+  });
+  it('a reversal larger than the invoice is not read as a negative exception (another rule flags it)', () => {
+    const r = audit(cleanBundle({ contract: { ds_obs_juridica: susp }, invoices: [inv(), reversal(2, '120', '12000.00')] }));
+    expect(codes(r)).toEqual(['REVERSAL_EXCEEDS_INVOICE']);
+  });
+  it('a reversal of ANOTHER bulletin does not offset this one', () => {
+    const r = audit(cleanBundle({
+      contract: { ds_obs_juridica: susp },
+      measurements: [meas(), meas({ id_boletim: 2, dt_execucao_servico: '10/03/2025' })],
+      invoices: [inv(), inv({ id_lancamento: 2, id_boletim_ref: 2, nr_doc_miro: 'D2', dt_emissao_nf: '20/03/2025' }), inv({ id_lancamento: 3, id_boletim_ref: 2, tp_movimento: 'ESTORNO', nr_doc_miro: 'D2', dt_emissao_nf: '25/03/2025' })],
+    }));
+    expect(codes(r)).toEqual(['EXECUTION_DURING_SUSPENSION']);
+    expect(r.findings[0].impactCents).toBe(1000000);
+  });
+});
+
 describe('early closure with residual billing', () => {
   const closure = 'Encerramento antecipado por acordo. Data de corte: 31/03/2025. Serviços executados até a data de corte poderão ser faturados.';
   it('residual valid: executed before the cutoff, invoiced after it', () => {

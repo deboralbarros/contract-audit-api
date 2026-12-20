@@ -111,6 +111,10 @@ const MUTANTS = [
   { id: 'docs-manager-route-without-403', integration: true, file: 'src/modules/api/controllers.ts', from: "@Secured() @ManagerOnly() @ApiErrors('INTERNAL_ERROR')\n  @Post('ingestion/run')", to: "@Secured() @Roles('MANAGER') @ApiErrors('INTERNAL_ERROR')\n  @Post('ingestion/run')", test: '' },
   { id: 'docs-response-without-schema', integration: true, file: 'src/modules/api/controllers.ts', from: "@ApiOkResponse({ type: ContractDetail })", to: "@ApiOkResponse({ description: 'ok' })", test: '' },
   { id: 'ai-outage-not-503', integration: true, file: 'src/modules/api/controllers.ts', from: 'summary.failed === summary.considered', to: 'false', test: '' },
+  // --- net of reversals in the validity rule ---
+  { id: 'validity-ignores-reversals', file: 'src/core/rules/general/validity-rules.ts', from: "invoice.type === 'INVOICE' ? invoice.totalCents : -invoice.totalCents", to: "invoice.type === 'INVOICE' ? invoice.totalCents : 0", test: 'rules' },
+  { id: 'validity-zero-net-flagged', file: 'src/core/rules/general/validity-rules.ts', from: 'b.total <= 0', to: 'b.total < 0', test: 'rules' },
+  { id: 'validity-reversal-added', file: 'src/core/rules/general/validity-rules.ts', from: "invoice.type === 'INVOICE' ? invoice.totalCents : -invoice.totalCents", to: 'invoice.totalCents', test: 'rules' },
 ];
 
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // e.g. ONLY='^ai-|^approval-' to rerun a subset
