@@ -25,7 +25,7 @@ export function normalizeContractRow(row: RawContractRow): { input: ContractInpu
     if (blank(raw)) return null;
     const v = parseBrDate(raw);
     if (v === null) {
-      reviews.push({ code: 'DATA_INVALIDA', source: `tb_contratos_mestre.${field}`, excerpt: String(raw), rawDates: [String(raw)] });
+      reviews.push({ code: 'INVALID_DATE', source: `tb_contratos_mestre.${field}`, excerpt: String(raw), rawDates: [String(raw)] });
     }
     return v;
   };
@@ -37,7 +37,7 @@ export function normalizeContractRow(row: RawContractRow): { input: ContractInpu
 
   if (originalEndDate && extensionEndDate && extensionEndDate < originalEndDate) {
     reviews.push({
-      code: 'DATA_INCONSISTENTE',
+      code: 'INCONSISTENT_DATE',
       source: 'tb_contratos_mestre.dt_prorrogacao_fim',
       excerpt: `${extensionEndDate} < ${originalEndDate}`,
     });

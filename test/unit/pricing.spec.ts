@@ -37,13 +37,13 @@ describe('price versions', () => {
   });
   it('explicit end overlapping the next version: later wins and goes to review', () => {
     const book = buildPriceBook('CT', [r(1, 'A', 1000, '2025-01-01', '2025-06-30'), r(2, 'A', 1200, '2025-03-01')]);
-    expect(book.reviews.map((x) => x.code)).toEqual(['LPU_SOBREPOSTA']);
+    expect(book.reviews.map((x) => x.code)).toEqual(['OVERLAPPING_LPU']);
     expect(priceAt(book, 'A', '2025-04-01')!.unitPriceCents).toBe(1200);
   });
   it('row without start date is excluded and reviewed', () => {
     const book = buildPriceBook('CT', [r(1, 'A', 1000, null)]);
     expect(book.versions).toEqual([]);
-    expect(book.reviews[0].code).toBe('LPU_SEM_INICIO');
+    expect(book.reviews[0].code).toBe('LPU_WITHOUT_START');
   });
   it('same start date: higher seq wins', () => {
     const book = buildPriceBook('CT', [r(1, 'A', 1000, '2025-01-01'), r(2, 'A', 1100, '2025-01-01')]);

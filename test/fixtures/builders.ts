@@ -26,7 +26,7 @@ export function cleanBundle(over: Partial<Omit<ContractBundle, 'contract'>> & { 
   const { category, contract, ...rest } = over;
   return {
     contract: {
-      cd_contrato: 'CT-TEST', cd_categoria: category ?? 'LIMPEZA', cd_regional: 'SUL',
+      cd_contrato: 'CT-TEST', cd_categoria: category ?? 'CLEANING', cd_regional: 'SUL',
       dt_inicio_orig: '01/01/2025', dt_fim_orig: '31/12/2025', dt_prorrogacao_fim: null,
       vl_teto_inicial: '100000.00', vl_aditivo_1: null, vl_aditivo_2: null, vl_saldo_calculado: '100000.00',
       ds_obs_juridica: null, ...contract,

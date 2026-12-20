@@ -1,9 +1,9 @@
 import { Finding, FindingCode, Rule } from '../types';
 
 const BY_STATUS: Record<string, FindingCode | undefined> = {
-  SUSPENSO: 'EXECUCAO_EM_SUSPENSAO',
-  ENCERRADO: 'EXECUCAO_APOS_CORTE_ENCERRAMENTO',
-  FORA_DE_VIGENCIA: 'EXECUCAO_FORA_DE_VIGENCIA',
+  SUSPENDED: 'EXECUTION_DURING_SUSPENSION',
+  TERMINATED: 'EXECUTION_AFTER_CUTOFF',
+  OUT_OF_TERM: 'EXECUTION_OUT_OF_TERM',
 };
 
 /**
@@ -12,11 +12,11 @@ const BY_STATUS: Record<string, FindingCode | undefined> = {
  * executed up to the cutoff is valid.
  */
 export const executionValidity: Rule = {
-  id: 'geral.execucao-vigencia',
+  id: 'general.execution-validity',
   evaluate(ctx) {
     const billed = new Map<number, { total: number; docs: Set<string> }>();
     for (const { invoice, measurement } of ctx.links.values()) {
-      if (invoice.type !== 'FATURA' || !measurement) continue;
+      if (invoice.type !== 'INVOICE' || !measurement) continue;
       const cur = billed.get(measurement.id) ?? { total: 0, docs: new Set<string>() };
       cur.total += invoice.totalCents;
       cur.docs.add(invoice.docNumber);
@@ -30,8 +30,8 @@ export const executionValidity: Rule = {
       const code = BY_STATUS[state.status];
       if (!code) continue;
       out.push({
-        code, severity: 'ALTA', ruleId: 'geral.execucao-vigencia',
-        subjectType: 'BOLETIM', subjectId: String(m.id), impactCents: b.total,
+        code, severity: 'HIGH', ruleId: 'general.execution-validity',
+        subjectType: 'BULLETIN', subjectId: String(m.id), impactCents: b.total,
         evidence: {
           executionDate: m.executionDate, status: state.status, closureCutoff: state.closureCutoff,
           suspensionStart: state.suspension?.startDate ?? null, suspensionEnd: state.suspension?.endDate ?? null,

@@ -2,7 +2,7 @@ import { IsoDate, parseBrDate } from '../dates/br-date';
 import { ReviewCode } from '../types';
 
 export interface ParsedLegalEvent {
-  type: 'SUSPENSAO' | 'ENCERRAMENTO' | 'EFEITO_ADITIVO';
+  type: 'SUSPENSION' | 'TERMINATION' | 'ADDENDUM_EFFECT';
   /** Suspension start, closure cutoff date, or addendum effective date. */
   startDate: IsoDate;
   /** Inclusive suspension end; null otherwise. */
@@ -76,18 +76,18 @@ export function parseLegalText(text: string | null | undefined): LegalParseResul
     const hasAditivo = /aditivo/.test(f);
 
     if (hasSusp) {
-      if (d.hasInvalid) { review('DATA_INVALIDA'); continue; }
+      if (d.hasInvalid) { review('INVALID_DATE'); continue; }
       let valid = d.valid;
       let quote = clause;
       if (valid.length === 1 && i + 1 < clauses.length && /retom|reinicio|volta/.test(fold(clauses[i + 1]))) {
         const next = datesIn(clauses[i + 1]);
-        if (next.hasInvalid) { result.reviews.push({ code: 'DATA_INVALIDA', excerpt: clauses[i + 1], rawDates: next.raw }); continue; }
+        if (next.hasInvalid) { result.reviews.push({ code: 'INVALID_DATE', excerpt: clauses[i + 1], rawDates: next.raw }); continue; }
         if (next.valid.length === 1) { valid = [valid[0], next.valid[0]]; quote = `${clause}. ${clauses[i + 1]}`; i++; }
       }
-      if (valid.length === 0) review('TEXTO_SEM_DATA_RECONHECIVEL');
-      else if (valid.length === 1 || valid.length > 2) review('SUSPENSAO_PERIODO_INCOMPLETO');
-      else if (valid[1] < valid[0]) review('SUSPENSAO_PERIODO_INVERTIDO');
-      else result.events.push({ type: 'SUSPENSAO', startDate: valid[0], endDate: valid[1], addendumIndex: null, quote });
+      if (valid.length === 0) review('UNRECOGNIZED_DATE_TEXT');
+      else if (valid.length === 1 || valid.length > 2) review('INCOMPLETE_SUSPENSION_PERIOD');
+      else if (valid[1] < valid[0]) review('INVERTED_SUSPENSION_PERIOD');
+      else result.events.push({ type: 'SUSPENSION', startDate: valid[0], endDate: valid[1], addendumIndex: null, quote });
       continue;
     }
 
@@ -95,21 +95,21 @@ export function parseLegalText(text: string | null | undefined): LegalParseResul
       const m = CORTE_DATE_RE.exec(f);
       if (m) {
         const iso = parseBrDate(m[1]);
-        if (iso === null) review('DATA_INVALIDA');
+        if (iso === null) review('INVALID_DATE');
         else cutoffs.push({ date: iso, quote: clause });
       } else if (hasClosure) {
-        closureReviews.push({ code: 'ENCERRAMENTO_SEM_DATA_DE_CORTE', excerpt: clause, rawDates: d.raw });
+        closureReviews.push({ code: 'TERMINATION_WITHOUT_CUTOFF', excerpt: clause, rawDates: d.raw });
       }
       continue;
     }
 
     if (hasAditivo && /a partir de|efeito|vigor|vigencia/.test(f)) {
       const idxM = ADITIVO_IDX_RE.exec(f);
-      if (d.hasInvalid) { review('DATA_INVALIDA'); continue; }
-      if (d.valid.length === 0) { review('TEXTO_SEM_DATA_RECONHECIVEL'); continue; }
-      if (!idxM || (idxM[1] !== '1' && idxM[1] !== '2') || d.valid.length !== 1) { review('ADITIVO_SEM_INDICE'); continue; }
+      if (d.hasInvalid) { review('INVALID_DATE'); continue; }
+      if (d.valid.length === 0) { review('UNRECOGNIZED_DATE_TEXT'); continue; }
+      if (!idxM || (idxM[1] !== '1' && idxM[1] !== '2') || d.valid.length !== 1) { review('ADDENDUM_WITHOUT_INDEX'); continue; }
       result.events.push({
-        type: 'EFEITO_ADITIVO',
+        type: 'ADDENDUM_EFFECT',
         startDate: d.valid[0],
         endDate: null,
         addendumIndex: idxM[1] === '1' ? 1 : 2,
@@ -121,9 +121,9 @@ export function parseLegalText(text: string | null | undefined): LegalParseResul
 
   const distinct = [...new Set(cutoffs.map((c) => c.date))];
   if (distinct.length === 1) {
-    result.events.push({ type: 'ENCERRAMENTO', startDate: distinct[0], endDate: null, addendumIndex: null, quote: cutoffs[0].quote });
+    result.events.push({ type: 'TERMINATION', startDate: distinct[0], endDate: null, addendumIndex: null, quote: cutoffs[0].quote });
   } else if (distinct.length > 1) {
-    result.reviews.push({ code: 'CORTE_CONFLITANTE', excerpt: cutoffs.map((c) => c.quote).join(' | '), rawDates: [] });
+    result.reviews.push({ code: 'CONFLICTING_CUTOFF', excerpt: cutoffs.map((c) => c.quote).join(' | '), rawDates: [] });
   } else {
     result.reviews.push(...closureReviews);
   }

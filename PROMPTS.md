@@ -58,3 +58,11 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 **Resultado do Prompt 5:** motor em `src/core/rules` (interface `Rule`, regras gerais em `general/`, packs TELECOM e OBRAS, `PackRegistry`, `RuleEngine`), normalização dos demais registros de origem e `auditContract`, função pura que roda o fluxo completo de um contrato. Testes de cenário em `test/unit/rules.spec.ts` (contrato limpo nas três categorias com zero exceções e zero revisões; LIMPEZA sem pack; categoria nova só por registro de pack).
 
 **Ajustes manuais do Prompt 5:** a mutação manual (24 mutantes novos) deixou 2 vivos: o estorno nunca gera exceção de saldo e o vínculo por inferência exige a mesma quantidade. Acrescentei um teste para cada um e todos passaram a ser mortos. O erro de tipo do helper de teste (`Omit` em `contract`) foi corrigido à mão.
+
+## Prompt 6 — Saldo por contrato e identificadores em inglês (2026-12-19)
+
+**Entrada (resumo fiel):** antes do Prisma, (1) saldo estourado vira uma exceção por contrato, com a fatura que rompeu o teto como evidência, impacto igual ao excesso atual e chave natural (código, contrato); (2) todos os identificadores em inglês (códigos, ids de regra, enums, estados, tipos de evento e status), textos ao usuário em pt-BR via módulo de mensagens com mapa código → texto e teste de paridade; atualizar testes e mutação e confirmar que tudo passa.
+
+**Resultado:** renomeação em massa por mapa de tokens (códigos, estados, eventos, origens, severidades, tipos de alvo, ids de regra, categorias do seed `TELECOM`/`WORKS`/`CLEANING`), enums como arrays em tempo de execução, regra de saldo reescrita (uma exceção por contrato), `src/i18n/messages.pt-BR.ts` e `test/unit/messages-parity.spec.ts`.
+
+**Ajustes manuais:** a renomeação automática trocou também os valores da coluna de origem `tp_movimento` (`FATURA`/`ESTORNO`); revertidos à mão, pois são valores da origem convertidos na normalização. Na reescrita do saldo, dois mutantes sobreviventes eram equivalentes (estorno não inicia violação; `breaker` preenchido implica saldo ainda negativo): simplifiquei o código em vez de manter a checagem morta.

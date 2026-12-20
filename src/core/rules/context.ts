@@ -11,7 +11,7 @@ import { CategoryParams, InvoiceLink, RuleContext } from './types';
  * - explicit id_boletim_ref: linked (or orphan if the bulletin does not exist);
  * - NULL ref (invoice preceded the bulletin): linked by inference ONLY when exactly one unreferenced
  *   bulletin has the same quantity; several candidates are ambiguous and go to review;
- * - ESTORNO without ref inherits the bulletin of a FATURA under the same nr_doc_miro.
+ * - REVERSAL without ref inherits the bulletin of a INVOICE under the same nr_doc_miro.
  */
 export function linkInvoices(measurements: Measurement[], invoices: Invoice[]): { links: Map<number, InvoiceLink>; reviews: ReviewItem[] } {
   const reviews: ReviewItem[] = [];
@@ -19,7 +19,7 @@ export function linkInvoices(measurements: Measurement[], invoices: Invoice[]): 
   const byId = new Map(measurements.map((m) => [m.id, m]));
   const referenced = new Set(invoices.filter((i) => i.boletimRef !== null).map((i) => i.boletimRef as number));
   const taken = new Set<number>();
-  const ordered = [...invoices].sort((a, b) => (a.type === b.type ? a.id - b.id : a.type === 'FATURA' ? -1 : 1));
+  const ordered = [...invoices].sort((a, b) => (a.type === b.type ? a.id - b.id : a.type === 'INVOICE' ? -1 : 1));
 
   for (const inv of ordered) {
     if (inv.boletimRef !== null) {
@@ -27,8 +27,8 @@ export function linkInvoices(measurements: Measurement[], invoices: Invoice[]): 
       links.set(inv.id, { invoice: inv, measurement: m, status: m ? 'LINKED' : 'ORPHAN' });
       continue;
     }
-    if (inv.type === 'ESTORNO') {
-      const sibling = [...links.values()].find((l) => l.invoice.docNumber === inv.docNumber && l.invoice.type === 'FATURA' && l.measurement);
+    if (inv.type === 'REVERSAL') {
+      const sibling = [...links.values()].find((l) => l.invoice.docNumber === inv.docNumber && l.invoice.type === 'INVOICE' && l.measurement);
       links.set(inv.id, { invoice: inv, measurement: sibling?.measurement ?? null, status: sibling ? 'INFERRED' : 'ORPHAN' });
       continue;
     }
@@ -38,7 +38,7 @@ export function linkInvoices(measurements: Measurement[], invoices: Invoice[]): 
       links.set(inv.id, { invoice: inv, measurement: candidates[0], status: 'INFERRED' });
     } else if (candidates.length > 1) {
       links.set(inv.id, { invoice: inv, measurement: null, status: 'AMBIGUOUS' });
-      reviews.push({ code: 'FATURA_VINCULO_AMBIGUO', source: `tb_faturas_sap#${inv.id}`, excerpt: `boletins ${candidates.map((c) => c.id).join(', ')}` });
+      reviews.push({ code: 'AMBIGUOUS_INVOICE_LINK', source: `tb_faturas_sap#${inv.id}`, excerpt: `boletins ${candidates.map((c) => c.id).join(', ')}` });
     } else {
       links.set(inv.id, { invoice: inv, measurement: null, status: 'ORPHAN' });
     }

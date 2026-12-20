@@ -1,7 +1,7 @@
 import { IsoDate } from '../dates/br-date';
 import { Cents } from '../money/money';
 
-export type MovementType = 'FATURA' | 'ESTORNO';
+export type MovementType = 'INVOICE' | 'REVERSAL';
 
 export interface Movement {
   id: number;
@@ -12,10 +12,10 @@ export interface Movement {
   absAmountCents: Cents;
 }
 
-/** Source stores ESTORNO as a positive number: the sign is applied here, once. */
+/** Source stores REVERSAL as a positive number: the sign is applied here, once. */
 export function signedAmount(type: MovementType, absAmountCents: Cents): Cents {
   const abs = Math.abs(absAmountCents);
-  return type === 'ESTORNO' ? -abs : abs;
+  return type === 'REVERSAL' ? -abs : abs;
 }
 
 export interface LedgerEntry {
@@ -28,7 +28,7 @@ export interface LedgerEntry {
   overrun: boolean;
 }
 
-const TYPE_ORDER: Record<MovementType, number> = { FATURA: 0, ESTORNO: 1 };
+const TYPE_ORDER: Record<MovementType, number> = { INVOICE: 0, REVERSAL: 1 };
 
 /**
  * Chronological ledger: balance = ceiling in effect on the movement date minus net consumption.
@@ -69,7 +69,7 @@ export function findOverReversals(movements: Movement[]): OverReversal[] {
     let reversed = 0;
     let flagged = false;
     for (const m of list) {
-      if (m.type === 'FATURA') invoiced += m.absAmountCents;
+      if (m.type === 'INVOICE') invoiced += m.absAmountCents;
       else {
         reversed += m.absAmountCents;
         if (reversed > invoiced && !flagged) {

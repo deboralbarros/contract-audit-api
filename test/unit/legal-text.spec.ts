@@ -11,32 +11,32 @@ describe('parseLegalText', () => {
       const r = parseLegalText('Contrato suspenso de 10/06/2025 a 20/06/2025 por ordem da contratante.');
       expect(r.reviews).toEqual([]);
       expect(r.events).toEqual([
-        expect.objectContaining({ type: 'SUSPENSAO', startDate: '2025-06-10', endDate: '2025-06-20' }),
+        expect.objectContaining({ type: 'SUSPENSION', startDate: '2025-06-10', endDate: '2025-06-20' }),
       ]);
     });
     it('pairs a start with a resume date in the next clause', () => {
       const r = parseLegalText('Execução suspensa a partir de 10/06/2025. Retomada em 25/06/2025.');
-      expect(r.events).toEqual([expect.objectContaining({ type: 'SUSPENSAO', startDate: '2025-06-10', endDate: '2025-06-25' })]);
+      expect(r.events).toEqual([expect.objectContaining({ type: 'SUSPENSION', startDate: '2025-06-10', endDate: '2025-06-25' })]);
     });
     it('sends an open-ended suspension to review instead of presuming an end', () => {
       const r = parseLegalText('Execução suspensa a partir de 10/06/2025 sem previsão de retorno.');
       expect(r.events).toEqual([]);
-      expect(r.reviews.map((x) => x.code)).toEqual(['SUSPENSAO_PERIODO_INCOMPLETO']);
+      expect(r.reviews.map((x) => x.code)).toEqual(['INCOMPLETE_SUSPENSION_PERIOD']);
     });
     it('sends an inverted period to review', () => {
       const r = parseLegalText('Suspenso de 20/06/2025 a 10/06/2025.');
       expect(r.events).toEqual([]);
-      expect(r.reviews[0].code).toBe('SUSPENSAO_PERIODO_INVERTIDO');
+      expect(r.reviews[0].code).toBe('INVERTED_SUSPENSION_PERIOD');
     });
     it('sends long-form dates (not understood) to review', () => {
       const r = parseLegalText('Fica suspensa a execução entre 10 de junho de 2025 e 20 de junho de 2025.');
       expect(r.events).toEqual([]);
-      expect(r.reviews[0].code).toBe('TEXTO_SEM_DATA_RECONHECIVEL');
+      expect(r.reviews[0].code).toBe('UNRECOGNIZED_DATE_TEXT');
     });
     it('rejects an impossible date (31/02) without guessing', () => {
       const r = parseLegalText('Suspenso de 31/02/2025 a 10/03/2025.');
       expect(r.events).toEqual([]);
-      expect(r.reviews[0].code).toBe('DATA_INVALIDA');
+      expect(r.reviews[0].code).toBe('INVALID_DATE');
       expect(r.reviews[0].rawDates).toContain('31/02/2025');
     });
     it('ignores negated mentions', () => {
@@ -48,44 +48,44 @@ describe('parseLegalText', () => {
     it('parses an explicit cutoff date', () => {
       const r = parseLegalText('Encerramento antecipado por acordo. Data de corte: 15/08/2025. Serviços executados até a data de corte poderão ser faturados.');
       expect(r.reviews).toEqual([]);
-      expect(r.events).toEqual([expect.objectContaining({ type: 'ENCERRAMENTO', startDate: '2025-08-15' })]);
+      expect(r.events).toEqual([expect.objectContaining({ type: 'TERMINATION', startDate: '2025-08-15' })]);
     });
     it('does not treat a closure date as a cutoff', () => {
       const r = parseLegalText('Contrato encerrado antecipadamente em 15/08/2025.');
       expect(r.events).toEqual([]);
-      expect(r.reviews.map((x) => x.code)).toEqual(['ENCERRAMENTO_SEM_DATA_DE_CORTE']);
+      expect(r.reviews.map((x) => x.code)).toEqual(['TERMINATION_WITHOUT_CUTOFF']);
     });
     it('does not raise the missing-cutoff review when another clause states it', () => {
       const r = parseLegalText('Rescisão amigável em 20/08/2025. Data de corte em 10/08/2025.');
       expect(r.reviews).toEqual([]);
-      expect(r.events[0]).toMatchObject({ type: 'ENCERRAMENTO', startDate: '2025-08-10' });
+      expect(r.events[0]).toMatchObject({ type: 'TERMINATION', startDate: '2025-08-10' });
     });
     it('flags conflicting cutoffs and produces no event', () => {
       const r = parseLegalText('Data de corte em 10/08/2025. Data de corte em 12/08/2025.');
       expect(r.events).toEqual([]);
-      expect(r.reviews[0].code).toBe('CORTE_CONFLITANTE');
+      expect(r.reviews[0].code).toBe('CONFLICTING_CUTOFF');
     });
     it('rejects an invalid cutoff date', () => {
       const r = parseLegalText('Encerramento com data de corte em 31/04/2025.');
       expect(r.events).toEqual([]);
-      expect(r.reviews[0].code).toBe('DATA_INVALIDA');
+      expect(r.reviews[0].code).toBe('INVALID_DATE');
     });
   });
 
   describe('addendum effect date', () => {
     it('parses the effect date of a numbered addendum', () => {
       const r = parseLegalText('Aditivo nº 2 com efeitos a partir de 01/03/2025.');
-      expect(r.events).toEqual([expect.objectContaining({ type: 'EFEITO_ADITIVO', addendumIndex: 2, startDate: '2025-03-01' })]);
+      expect(r.events).toEqual([expect.objectContaining({ type: 'ADDENDUM_EFFECT', addendumIndex: 2, startDate: '2025-03-01' })]);
     });
     it('sends an addendum without index to review', () => {
       const r = parseLegalText('Aditivo com efeitos a partir de 01/03/2025.');
       expect(r.events).toEqual([]);
-      expect(r.reviews[0].code).toBe('ADITIVO_SEM_INDICE');
+      expect(r.reviews[0].code).toBe('ADDENDUM_WITHOUT_INDEX');
     });
     it('sends long-form addendum dates to review', () => {
       const r = parseLegalText('Aditivo nº 1 com efeitos financeiros a partir de 1º de março de 2025.');
       expect(r.events).toEqual([]);
-      expect(r.reviews[0].code).toBe('TEXTO_SEM_DATA_RECONHECIVEL');
+      expect(r.reviews[0].code).toBe('UNRECOGNIZED_DATE_TEXT');
     });
     it('ignores a signature date without effect wording', () => {
       expect(parseLegalText('Aditivo nº 1 assinado em 10/02/2025.')).toEqual({ events: [], reviews: [] });

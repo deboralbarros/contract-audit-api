@@ -6,27 +6,40 @@ import { PriceBook } from '../pricing/price-versions';
 import { ContractState } from '../timeline/state';
 import { ContractInput, TimelineEvent } from '../types';
 
-export type Severity = 'ALTA' | 'MEDIA' | 'BAIXA';
+export const SEVERITIES = [
+  'HIGH',
+  'MEDIUM',
+  'LOW',
+] as const;
+export type Severity = (typeof SEVERITIES)[number];
 
-export type FindingCode =
-  | 'PRECO_ACIMA_DA_LPU'
-  | 'PRECO_SEM_LPU_VIGENTE'
-  | 'QTD_FATURADA_MAIOR_QUE_MEDIDA'
-  | 'TOTAL_DIVERGENTE'
-  | 'EXECUCAO_EM_SUSPENSAO'
-  | 'EXECUCAO_APOS_CORTE_ENCERRAMENTO'
-  | 'EXECUCAO_FORA_DE_VIGENCIA'
-  | 'FATURA_ORFA'
-  | 'FATURA_ANTES_DO_BOLETIM'
-  | 'ESTORNO_MAIOR_QUE_FATURA'
-  | 'SALDO_ESTOURADO'
-  | 'PRORROGACAO_SEM_VERBA'
-  | 'ADITIVOS_ACIMA_DO_LIMITE'
-  | 'SLA_ABAIXO_DA_META'
-  | 'SLA_CRITICO'
-  | 'MEDICAO_SEM_APROVACAO_DE_CAMPO';
+export const FINDING_CODES = [
+  'PRICE_ABOVE_LPU',
+  'NO_LPU_IN_FORCE',
+  'BILLED_QTY_EXCEEDS_MEASURED',
+  'TOTAL_MISMATCH',
+  'EXECUTION_DURING_SUSPENSION',
+  'EXECUTION_AFTER_CUTOFF',
+  'EXECUTION_OUT_OF_TERM',
+  'ORPHAN_INVOICE',
+  'INVOICE_BEFORE_BULLETIN',
+  'REVERSAL_EXCEEDS_INVOICE',
+  'BALANCE_EXCEEDED',
+  'EXTENSION_WITHOUT_FUNDS',
+  'ADDENDA_ABOVE_LIMIT',
+  'SLA_BELOW_TARGET',
+  'SLA_CRITICAL',
+  'MEASUREMENT_WITHOUT_FIELD_APPROVAL',
+] as const;
+export type FindingCode = (typeof FINDING_CODES)[number];
 
-export type SubjectType = 'CONTRATO' | 'BOLETIM' | 'LANCAMENTO' | 'DOCUMENTO_FISCAL';
+export const SUBJECT_TYPES = [
+  'CONTRACT',
+  'BULLETIN',
+  'INVOICE_ENTRY',
+  'FISCAL_DOCUMENT',
+] as const;
+export type SubjectType = (typeof SUBJECT_TYPES)[number];
 
 export interface Finding {
   code: FindingCode;
@@ -81,7 +94,7 @@ export interface RuleContext {
 }
 
 export interface Rule {
-  /** Stable id, e.g. "geral.preco-acima-lpu". A pack overrides or disables a rule by this id. */
+  /** Stable id, e.g. "general.price-above-lpu". A pack overrides or disables a rule by this id. */
   id: string;
   evaluate(ctx: RuleContext): Finding[];
 }

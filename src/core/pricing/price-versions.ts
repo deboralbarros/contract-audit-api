@@ -32,7 +32,7 @@ export function buildPriceBook(contractCode: string, rows: PriceRow[]): PriceBoo
   const dated: (PriceRow & { validFrom: IsoDate })[] = [];
   for (const r of rows) {
     if (r.validFrom === null) {
-      reviews.push({ code: 'LPU_SEM_INICIO', source: `tb_itens_lpu_origem:${contractCode}:${r.seq}`, excerpt: r.itemCode });
+      reviews.push({ code: 'LPU_WITHOUT_START', source: `tb_itens_lpu_origem:${contractCode}:${r.seq}`, excerpt: r.itemCode });
     } else dated.push({ ...r, validFrom: r.validFrom });
   }
 
@@ -50,7 +50,7 @@ export function buildPriceBook(contractCode: string, rows: PriceRow[]): PriceBoo
         if (resolvedTo === null) resolvedTo = closeBeforeNext;
         else if (resolvedTo > closeBeforeNext) {
           // Explicit end overlaps the next version: the later version wins, and a human looks at it.
-          reviews.push({ code: 'LPU_SOBREPOSTA', source: `tb_itens_lpu_origem:${contractCode}:${cur.seq}`, excerpt: `${item}: ${cur.validFrom}..${resolvedTo} x ${next.validFrom}` });
+          reviews.push({ code: 'OVERLAPPING_LPU', source: `tb_itens_lpu_origem:${contractCode}:${cur.seq}`, excerpt: `${item}: ${cur.validFrom}..${resolvedTo} x ${next.validFrom}` });
           resolvedTo = closeBeforeNext;
         }
       }

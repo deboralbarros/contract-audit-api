@@ -1,5 +1,5 @@
 import { CategoryPack } from './types';
-import { obrasPack } from './packs/obras';
+import { worksPack } from './packs/works';
 import { telecomPack } from './packs/telecom';
 
 /** Category -> pack. A category with no pack runs the general rules only. */
@@ -25,4 +25,4 @@ export class PackRegistry {
 }
 
 /** Default registry. Adding a category = adding a pack file and listing it here; the engine is untouched. */
-export const defaultRegistry = (): PackRegistry => new PackRegistry([telecomPack, obrasPack]);
+export const defaultRegistry = (): PackRegistry => new PackRegistry([telecomPack, worksPack]);

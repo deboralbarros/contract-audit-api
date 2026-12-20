@@ -1,35 +1,45 @@
 import { Cents } from './money/money';
 import { IsoDate } from './dates/br-date';
 
-export type EventType =
-  | 'INICIO'
-  | 'FIM_ORIGINAL'
-  | 'PRORROGACAO'
-  | 'ADITIVO_VALOR'
-  | 'SUSPENSAO'
-  | 'ENCERRAMENTO';
+export const EVENT_TYPES = [
+  'START',
+  'ORIGINAL_END',
+  'EXTENSION',
+  'VALUE_ADDENDUM',
+  'SUSPENSION',
+  'TERMINATION',
+] as const;
+export type EventType = (typeof EVENT_TYPES)[number];
 
-export type EventOrigin = 'ORIGEM_ESTRUTURADA' | 'TEXTO_PARSEADO' | 'IA_APROVADA' | 'HUMANO';
+export const EVENT_ORIGINS = [
+  'STRUCTURED_SOURCE',
+  'PARSED_TEXT',
+  'AI_APPROVED',
+  'HUMAN',
+] as const;
+export type EventOrigin = (typeof EVENT_ORIGINS)[number];
 
 /** Reasons a piece of data goes to manual review instead of being presumed. */
-export type ReviewCode =
-  | 'DATA_INVALIDA'
-  | 'DATA_INCONSISTENTE'
-  | 'DATA_AUSENTE'
-  | 'DATA_FUTURA'
-  | 'FATURA_VINCULO_AMBIGUO'
-  | 'TEXTO_SEM_DATA_RECONHECIVEL'
-  | 'SUSPENSAO_PERIODO_INCOMPLETO'
-  | 'SUSPENSAO_PERIODO_INVERTIDO'
-  | 'ENCERRAMENTO_SEM_DATA_DE_CORTE'
-  | 'CORTE_CONFLITANTE'
-  | 'ADITIVO_SEM_INDICE'
-  | 'ADITIVO_DATA_CONFLITANTE'
-  | 'ADITIVO_SEM_DATA_EFEITO'
-  | 'IA_DIVERGE_DO_PARSER'
-  | 'SALDO_INICIAL_DIVERGENTE'
-  | 'LPU_SOBREPOSTA'
-  | 'LPU_SEM_INICIO';
+export const REVIEW_CODES = [
+  'INVALID_DATE',
+  'INCONSISTENT_DATE',
+  'MISSING_DATE',
+  'FUTURE_DATE',
+  'AMBIGUOUS_INVOICE_LINK',
+  'UNRECOGNIZED_DATE_TEXT',
+  'INCOMPLETE_SUSPENSION_PERIOD',
+  'INVERTED_SUSPENSION_PERIOD',
+  'TERMINATION_WITHOUT_CUTOFF',
+  'CONFLICTING_CUTOFF',
+  'ADDENDUM_WITHOUT_INDEX',
+  'CONFLICTING_ADDENDUM_DATE',
+  'ADDENDUM_WITHOUT_EFFECT_DATE',
+  'AI_DIVERGES_FROM_PARSER',
+  'OPENING_BALANCE_MISMATCH',
+  'OVERLAPPING_LPU',
+  'LPU_WITHOUT_START',
+] as const;
+export type ReviewCode = (typeof REVIEW_CODES)[number];
 
 export interface ReviewItem {
   code: ReviewCode;
@@ -56,7 +66,7 @@ export interface ContractInput {
 export interface TimelineEvent {
   type: EventType;
   effectiveDate: IsoDate;
-  /** Only for SUSPENSAO (inclusive end) and PRORROGACAO (new term end). */
+  /** Only for SUSPENSION (inclusive end) and EXTENSION (new term end). */
   endDate: IsoDate | null;
   amountCents: Cents | null;
   addendumIndex: 1 | 2 | null;

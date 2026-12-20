@@ -73,10 +73,10 @@ export function auditContract(bundle: ContractBundle, engine: RuleEngine, today:
     parseReports.push({ sourceRef: s.ref, eventCount: r.events.length, reviews: rev });
   }
   // Different sources stating different cutoffs: do not choose one.
-  const cutoffs = [...new Set(parsed.filter((e) => e.type === 'ENCERRAMENTO').map((e) => e.startDate))];
+  const cutoffs = [...new Set(parsed.filter((e) => e.type === 'TERMINATION').map((e) => e.startDate))];
   if (cutoffs.length > 1) {
-    reviews.push({ code: 'CORTE_CONFLITANTE', source: 'multiplas fontes', excerpt: cutoffs.join(' / '), rawDates: cutoffs });
-    parsed = parsed.filter((e) => e.type !== 'ENCERRAMENTO');
+    reviews.push({ code: 'CONFLICTING_CUTOFF', source: 'multiplas fontes', excerpt: cutoffs.join(' / '), rawDates: cutoffs });
+    parsed = parsed.filter((e) => e.type !== 'TERMINATION');
   }
 
   const timeline = buildTimeline(contract, parsed, bundle.approvedEvents);
@@ -103,7 +103,7 @@ export function auditContract(bundle: ContractBundle, engine: RuleEngine, today:
     opening = checkOpeningBalance(contract.declaredInitialBalanceCents, ceilingAt(contract, timeline.events, contract.startDate));
     if (opening.diverges) {
       reviews.push({
-        code: 'SALDO_INICIAL_DIVERGENTE', source: 'tb_contratos_mestre.vl_saldo_calculado',
+        code: 'OPENING_BALANCE_MISMATCH', source: 'tb_contratos_mestre.vl_saldo_calculado',
         excerpt: `declarado ${opening.declaredCents} x calculado ${opening.computedCents}`,
       });
     }

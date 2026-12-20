@@ -28,18 +28,18 @@ export interface Invoice {
 
 const blank = (v: string | null | undefined) => v == null || v.trim() === '';
 
-/** Reads a DD/MM/YYYY column. Missing -> DATA_AUSENTE (when required); malformed -> DATA_INVALIDA; future -> DATA_FUTURA. */
+/** Reads a DD/MM/YYYY column. Missing -> MISSING_DATE (when required); malformed -> INVALID_DATE; future -> FUTURE_DATE. */
 function readDate(raw: string | null, source: string, reviews: ReviewItem[], today: IsoDate, required: boolean): IsoDate | null {
   if (blank(raw)) {
-    if (required) reviews.push({ code: 'DATA_AUSENTE', source, excerpt: '' });
+    if (required) reviews.push({ code: 'MISSING_DATE', source, excerpt: '' });
     return null;
   }
   const v = parseBrDate(raw);
   if (v === null) {
-    reviews.push({ code: 'DATA_INVALIDA', source, excerpt: String(raw), rawDates: [String(raw)] });
+    reviews.push({ code: 'INVALID_DATE', source, excerpt: String(raw), rawDates: [String(raw)] });
     return null;
   }
-  if (v > today) reviews.push({ code: 'DATA_FUTURA', source, excerpt: v, rawDates: [String(raw)] });
+  if (v > today) reviews.push({ code: 'FUTURE_DATE', source, excerpt: v, rawDates: [String(raw)] });
   return v;
 }
 
@@ -75,7 +75,7 @@ export function normalizeInvoices(rows: RawInvoiceRow[], today: IsoDate): { rows
     id: r.id_lancamento,
     docNumber: r.nr_doc_miro,
     boletimRef: r.id_boletim_ref,
-    type: r.tp_movimento === 'ESTORNO' ? 'ESTORNO' : 'FATURA',
+    type: r.tp_movimento === 'ESTORNO' ? 'REVERSAL' : 'INVOICE',
     issueDate: readDate(r.dt_emissao_nf, `tb_faturas_sap.dt_emissao_nf#${r.id_lancamento}`, reviews, today, true),
     qty: Number(r.qtd_faturada),
     unitPriceCents: toCents(r.vl_unitario_cobrado),

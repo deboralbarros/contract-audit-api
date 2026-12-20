@@ -4,7 +4,7 @@ import { ParsedLegalEvent } from '../legal-text/parse-legal-text';
 
 /** A legal event proposed by AI and approved by a manager. */
 export interface ApprovedEvent {
-  type: 'SUSPENSAO' | 'ENCERRAMENTO' | 'EFEITO_ADITIVO';
+  type: 'SUSPENSION' | 'TERMINATION' | 'ADDENDUM_EFFECT';
   startDate: IsoDate;
   endDate: IsoDate | null;
   addendumIndex: 1 | 2 | null;
@@ -17,7 +17,7 @@ export interface SourcedParsedEvent extends ParsedLegalEvent {
 }
 
 const ORDER: Record<string, number> = {
-  INICIO: 0, ADITIVO_VALOR: 1, SUSPENSAO: 2, FIM_ORIGINAL: 3, PRORROGACAO: 4, ENCERRAMENTO: 5,
+  START: 0, VALUE_ADDENDUM: 1, SUSPENSION: 2, ORIGINAL_END: 3, EXTENSION: 4, TERMINATION: 5,
 };
 
 /** Fallback effective date for an addendum with no stated effect date: valid since the start. */
@@ -38,24 +38,24 @@ export function buildTimeline(
 
   const push = (e: Partial<TimelineEvent> & Pick<TimelineEvent, 'type' | 'effectiveDate'>) =>
     events.push({
-      endDate: null, amountCents: null, addendumIndex: null, origin: 'ORIGEM_ESTRUTURADA',
+      endDate: null, amountCents: null, addendumIndex: null, origin: 'STRUCTURED_SOURCE',
       sourceRef: src, quote: null, needsReview: false, ...e,
     });
 
-  if (contract.startDate) push({ type: 'INICIO', effectiveDate: contract.startDate });
-  if (contract.originalEndDate) push({ type: 'FIM_ORIGINAL', effectiveDate: contract.originalEndDate });
+  if (contract.startDate) push({ type: 'START', effectiveDate: contract.startDate });
+  if (contract.originalEndDate) push({ type: 'ORIGINAL_END', effectiveDate: contract.originalEndDate });
   if (contract.extensionEndDate) {
     // Extension carries no money: it only moves the term end.
-    push({ type: 'PRORROGACAO', effectiveDate: contract.extensionEndDate, endDate: contract.extensionEndDate });
+    push({ type: 'EXTENSION', effectiveDate: contract.extensionEndDate, endDate: contract.extensionEndDate });
   }
 
   // Addendum effect dates: parsed text wins over approved AI; conflicting dates are not presumed.
   const effectFor = (idx: 1 | 2): { date: IsoDate; origin: EventOrigin; quote: string; sourceRef: string } | null => {
-    for (const [list, origin] of [[parsed, 'TEXTO_PARSEADO'], [approved, 'IA_APROVADA']] as const) {
-      const cands = (list as (ParsedLegalEvent | ApprovedEvent)[]).filter((e) => e.type === 'EFEITO_ADITIVO' && e.addendumIndex === idx);
+    for (const [list, origin] of [[parsed, 'PARSED_TEXT'], [approved, 'AI_APPROVED']] as const) {
+      const cands = (list as (ParsedLegalEvent | ApprovedEvent)[]).filter((e) => e.type === 'ADDENDUM_EFFECT' && e.addendumIndex === idx);
       const dates = [...new Set(cands.map((c) => c.startDate))];
       if (dates.length > 1) {
-        reviews.push({ code: 'ADITIVO_DATA_CONFLITANTE', source: src, excerpt: `aditivo ${idx}: ${dates.join(' / ')}`, rawDates: dates });
+        reviews.push({ code: 'CONFLICTING_ADDENDUM_DATE', source: src, excerpt: `aditivo ${idx}: ${dates.join(' / ')}`, rawDates: dates });
         return null;
       }
       if (dates.length === 1) {
@@ -70,34 +70,34 @@ export function buildTimeline(
     if (amount == null || amount === 0) return;
     const eff = effectFor(idx);
     if (eff) {
-      push({ type: 'ADITIVO_VALOR', effectiveDate: eff.date, amountCents: amount, addendumIndex: idx, origin: eff.origin, sourceRef: eff.sourceRef, quote: eff.quote });
+      push({ type: 'VALUE_ADDENDUM', effectiveDate: eff.date, amountCents: amount, addendumIndex: idx, origin: eff.origin, sourceRef: eff.sourceRef, quote: eff.quote });
     } else {
-      push({ type: 'ADITIVO_VALOR', effectiveDate: contract.startDate ?? BEGINNING_OF_TIME, amountCents: amount, addendumIndex: idx, needsReview: true });
-      reviews.push({ code: 'ADITIVO_SEM_DATA_EFEITO', source: src, excerpt: `vl_aditivo_${idx}` });
+      push({ type: 'VALUE_ADDENDUM', effectiveDate: contract.startDate ?? BEGINNING_OF_TIME, amountCents: amount, addendumIndex: idx, needsReview: true });
+      reviews.push({ code: 'ADDENDUM_WITHOUT_EFFECT_DATE', source: src, excerpt: `vl_aditivo_${idx}` });
     }
   });
 
   for (const p of parsed) {
-    if (p.type === 'EFEITO_ADITIVO') continue;
+    if (p.type === 'ADDENDUM_EFFECT') continue;
     // The same clause can appear in the contract notes and in a GED document: keep one.
     if (events.some((e) => e.type === p.type && e.effectiveDate === p.startDate && e.endDate === p.endDate)) continue;
     push({
-      type: p.type, effectiveDate: p.startDate, endDate: p.endDate, origin: 'TEXTO_PARSEADO',
+      type: p.type, effectiveDate: p.startDate, endDate: p.endDate, origin: 'PARSED_TEXT',
       sourceRef: p.sourceRef, quote: p.quote,
     });
   }
 
   // AI never overrides what the parser understood.
   for (const a of approved) {
-    if (a.type === 'EFEITO_ADITIVO') continue;
+    if (a.type === 'ADDENDUM_EFFECT') continue;
     const same = events.find((e) => e.type === a.type && e.effectiveDate === a.startDate && e.endDate === a.endDate);
     if (same) continue;
-    const sameKind = events.some((e) => e.type === a.type && e.origin !== 'IA_APROVADA');
-    if (a.type === 'ENCERRAMENTO' && sameKind) {
-      reviews.push({ code: 'IA_DIVERGE_DO_PARSER', source: a.sourceRef, excerpt: a.quote });
+    const sameKind = events.some((e) => e.type === a.type && e.origin !== 'AI_APPROVED');
+    if (a.type === 'TERMINATION' && sameKind) {
+      reviews.push({ code: 'AI_DIVERGES_FROM_PARSER', source: a.sourceRef, excerpt: a.quote });
       continue;
     }
-    push({ type: a.type, effectiveDate: a.startDate, endDate: a.endDate, origin: 'IA_APROVADA', sourceRef: a.sourceRef, quote: a.quote });
+    push({ type: a.type, effectiveDate: a.startDate, endDate: a.endDate, origin: 'AI_APPROVED', sourceRef: a.sourceRef, quote: a.quote });
   }
 
   events.sort((x, y) => (x.effectiveDate < y.effectiveDate ? -1 : x.effectiveDate > y.effectiveDate ? 1 : ORDER[x.type] - ORDER[y.type]));
