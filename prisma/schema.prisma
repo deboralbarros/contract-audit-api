@@ -1,0 +1,444 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/infra/prisma/generated"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas  = ["src", "audit"]
+}
+
+// ───────────────────────── schema "src": read-only source tables (types from `prisma db pull`) ─────────────────────────
+// The application role has SELECT only on these. They are never migrated by Prisma (see migrations/0000_src_mirror).
+
+model tb_anexos_ged {
+  id_anexo              Int     @id
+  cd_contrato           String  @db.VarChar(20)
+  tp_documento          String  @db.VarChar(30)
+  nm_arquivo            String  @db.VarChar(120)
+  dt_upload             String? @db.VarChar(10)
+  conteudo_extraido_txt String?
+
+  @@schema("src")
+}
+
+model tb_contratos_mestre {
+  cd_contrato        String   @id @db.VarChar(20)
+  cd_categoria       String   @db.VarChar(30)
+  cd_regional        String   @db.VarChar(10)
+  dt_inicio_orig     String?  @db.VarChar(10)
+  dt_fim_orig        String?  @db.VarChar(10)
+  dt_prorrogacao_fim String?  @db.VarChar(10)
+  vl_teto_inicial    Decimal  @db.Decimal(15, 2)
+  vl_aditivo_1       Decimal? @db.Decimal(15, 2)
+  vl_aditivo_2       Decimal? @db.Decimal(15, 2)
+  vl_saldo_calculado Decimal? @db.Decimal(15, 2)
+  ds_obs_juridica    String?
+
+  @@schema("src")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model tb_faturas_sap {
+  id_lancamento       Int     @id
+  nr_doc_miro         String  @db.VarChar(20)
+  cd_contrato         String  @db.VarChar(20)
+  id_boletim_ref      Int?
+  tp_movimento        String  @db.VarChar(10)
+  dt_emissao_nf       String? @db.VarChar(10)
+  qtd_faturada        Decimal @db.Decimal(15, 3)
+  vl_unitario_cobrado Decimal @db.Decimal(15, 2)
+  vl_total_movimento  Decimal @db.Decimal(15, 2)
+
+  @@schema("src")
+}
+
+model tb_itens_lpu_origem {
+  id_seq             Int     @id
+  cd_contrato        String  @db.VarChar(20)
+  cd_item_servico    String  @db.VarChar(30)
+  vl_unitario        Decimal @db.Decimal(15, 2)
+  dt_inicio_vigencia String? @db.VarChar(10)
+  dt_fim_vigencia    String? @db.VarChar(10)
+  nr_aditivo_origem  Int?
+
+  @@schema("src")
+}
+
+model tb_medicoes_campo {
+  id_boletim          Int      @id
+  cd_contrato         String   @db.VarChar(20)
+  cd_item_servico     String   @db.VarChar(30)
+  dt_execucao_servico String?  @db.VarChar(10)
+  dt_aprovacao_campo  String?  @db.VarChar(10)
+  qtd_medida          Decimal  @db.Decimal(15, 3)
+  pct_sla_atingido    Decimal? @db.Decimal(5, 2)
+
+  @@schema("src")
+}
+
+// ───────────────────────── schema "audit": our own model, managed by Prisma migrations ─────────────────────────
+// Money is stored as BIGINT cents and converted to number at the repository boundary. Dates are DATE (no timezone).
+
+enum ExceptionStatus {
+  PENDING
+  CONFIRMED
+  DISMISSED
+
+  @@schema("audit")
+}
+
+enum DecisionType {
+  CONFIRM
+  DISMISS
+
+  @@schema("audit")
+}
+
+enum ExtractionStatus {
+  EXTRACTION_PENDING // AI failed, was skipped by a cap, or is open for retry
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+
+  @@schema("audit")
+}
+
+enum ReviewStatus {
+  OPEN
+  RESOLVED
+
+  @@schema("audit")
+}
+
+enum UserRole {
+  MANAGER
+  ANALYST
+
+  @@schema("audit")
+}
+
+model Contract {
+  code                        String    @id
+  category                    String
+  regional                    String
+  startDate                   DateTime? @map("start_date") @db.Date
+  originalEndDate             DateTime? @map("original_end_date") @db.Date
+  extensionEndDate            DateTime? @map("extension_end_date") @db.Date
+  ceilingCents                BigInt    @map("ceiling_cents")
+  addendum1Cents              BigInt?   @map("addendum_1_cents")
+  addendum2Cents              BigInt?   @map("addendum_2_cents")
+  declaredInitialBalanceCents BigInt?   @map("declared_initial_balance_cents")
+  legalNotes                  String?   @map("legal_notes")
+  /// Hash of everything the last ingestion read (source rows, approved events, engine version).
+  sourceHash                  String    @map("source_hash")
+  lastIngestedAt              DateTime  @map("last_ingested_at") @db.Timestamptz(3)
+
+  events     ContractEvent[]
+  priceVers  PriceVersion[]
+  measures   Measurement[]
+  invoices   InvoiceEntry[]
+  ledger     LedgerEntry[]
+  exceptions AuditException[]
+  reviews    ManualReviewItem[]
+  documents  Document[]
+  approved   ApprovedEvent[]
+
+  @@index([category])
+  @@map("contract")
+  @@schema("audit")
+}
+
+/// Materialized timeline. Rows no longer produced by the latest ingestion are superseded, never deleted.
+model ContractEvent {
+  id            BigInt    @id @default(autoincrement())
+  contractCode  String    @map("contract_code")
+  eventKey      String    @map("event_key")
+  type          String
+  effectiveDate DateTime  @map("effective_date") @db.Date
+  endDate       DateTime? @map("end_date") @db.Date
+  amountCents   BigInt?   @map("amount_cents")
+  addendumIndex Int?      @map("addendum_index")
+  origin        String
+  sourceRef     String    @map("source_ref")
+  quote         String?
+  needsReview   Boolean   @map("needs_review")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  supersededAt  DateTime? @map("superseded_at") @db.Timestamptz(3)
+
+  contract Contract @relation(fields: [contractCode], references: [code])
+
+  @@unique([contractCode, eventKey])
+  @@index([contractCode, effectiveDate])
+  @@map("contract_event")
+  @@schema("audit")
+}
+
+model PriceVersion {
+  id             BigInt    @id @default(autoincrement())
+  contractCode   String    @map("contract_code")
+  sourceSeq      Int       @unique @map("source_seq")
+  itemCode       String    @map("item_code")
+  unitPriceCents BigInt    @map("unit_price_cents")
+  validFrom      DateTime? @map("valid_from") @db.Date
+  /// As stored in the source (often NULL after a readjustment).
+  sourceValidTo  DateTime? @map("source_valid_to") @db.Date
+  /// Resolved end: the day before the next version of the same item starts.
+  resolvedTo     DateTime? @map("resolved_to") @db.Date
+  addendumOrigin Int?      @map("addendum_origin")
+
+  contract Contract @relation(fields: [contractCode], references: [code])
+
+  @@index([contractCode, itemCode, validFrom])
+  @@map("price_version")
+  @@schema("audit")
+}
+
+model Measurement {
+  id            BigInt    @id @default(autoincrement())
+  contractCode  String    @map("contract_code")
+  sourceId      Int       @unique @map("source_id")
+  itemCode      String    @map("item_code")
+  executionDate DateTime? @map("execution_date") @db.Date
+  approvalDate  DateTime? @map("approval_date") @db.Date
+  qty           Decimal   @db.Decimal(15, 3)
+  /// Raw SLA, no deflators applied.
+  slaPct        Decimal?  @map("sla_pct") @db.Decimal(5, 2)
+
+  contract Contract       @relation(fields: [contractCode], references: [code])
+  invoices InvoiceEntry[]
+
+  @@index([contractCode])
+  @@map("measurement")
+  @@schema("audit")
+}
+
+/// One row per source entry. nr_doc_miro repeats, so it is not unique. REVERSAL is stored negative in signedCents.
+model InvoiceEntry {
+  id                  BigInt    @id @default(autoincrement())
+  contractCode        String    @map("contract_code")
+  sourceId            Int       @unique @map("source_id")
+  docNumber           String    @map("doc_number")
+  boletimRef          Int?      @map("bulletin_ref")
+  type                String
+  issueDate           DateTime? @map("issue_date") @db.Date
+  qty                 Decimal   @db.Decimal(15, 3)
+  unitPriceCents      BigInt    @map("unit_price_cents")
+  totalCents          BigInt    @map("total_cents")
+  signedCents         BigInt    @map("signed_cents")
+  linkedMeasurementId BigInt?   @map("linked_measurement_id")
+  linkStatus          String    @map("link_status")
+
+  contract    Contract     @relation(fields: [contractCode], references: [code])
+  measurement Measurement? @relation(fields: [linkedMeasurementId], references: [id])
+
+  @@index([contractCode, docNumber])
+  @@map("invoice_entry")
+  @@schema("audit")
+}
+
+model LedgerEntry {
+  id                      BigInt   @id @default(autoincrement())
+  contractCode            String   @map("contract_code")
+  invoiceSourceId         Int      @map("invoice_source_id")
+  seq                     Int
+  date                    DateTime @db.Date
+  signedCents             BigInt   @map("signed_cents")
+  cumulativeConsumedCents BigInt   @map("cumulative_consumed_cents")
+  ceilingCents            BigInt   @map("ceiling_cents")
+  balanceCents            BigInt   @map("balance_cents")
+  overrun                 Boolean
+
+  contract Contract @relation(fields: [contractCode], references: [code])
+
+  @@unique([contractCode, invoiceSourceId])
+  @@index([contractCode, seq])
+  @@map("ledger_entry")
+  @@schema("audit")
+}
+
+model AuditException {
+  id              BigInt          @id @default(autoincrement())
+  contractCode    String          @map("contract_code")
+  /// code|subjectType|subjectId, the identity that makes ingestion idempotent.
+  naturalKey      String          @map("natural_key")
+  code            String
+  severity        String
+  ruleId          String          @map("rule_id")
+  subjectType     String          @map("subject_type")
+  subjectId       String          @map("subject_id")
+  impactCents     BigInt?         @map("impact_cents")
+  evidence        Json
+  status          ExceptionStatus @default(PENDING)
+  /// false when the latest ingestion no longer detects it; the row and any decision are kept.
+  active          Boolean         @default(true)
+  /// Optimistic lock for human decisions.
+  version         Int             @default(0)
+  firstDetectedAt DateTime        @default(now()) @map("first_detected_at") @db.Timestamptz(3)
+  lastDetectedAt  DateTime        @map("last_detected_at") @db.Timestamptz(3)
+
+  contract Contract           @relation(fields: [contractCode], references: [code])
+  decision ExceptionDecision?
+
+  @@unique([contractCode, naturalKey])
+  @@index([status, active])
+  @@map("audit_exception")
+  @@schema("audit")
+}
+
+model ExceptionDecision {
+  id          BigInt       @id @default(autoincrement())
+  exceptionId BigInt       @unique @map("exception_id")
+  decision    DecisionType
+  reason      String
+  decidedBy   String       @map("decided_by")
+  decidedAt   DateTime     @default(now()) @map("decided_at") @db.Timestamptz(3)
+
+  exception AuditException @relation(fields: [exceptionId], references: [id])
+
+  @@map("exception_decision")
+  @@schema("audit")
+}
+
+/// Ambiguous or invalid data that is never presumed: waits for a human.
+model ManualReviewItem {
+  id           BigInt       @id @default(autoincrement())
+  contractCode String       @map("contract_code")
+  naturalKey   String       @map("natural_key")
+  code         String
+  source       String
+  excerpt      String
+  rawDates     Json         @map("raw_dates")
+  status       ReviewStatus @default(OPEN)
+  active       Boolean      @default(true)
+  detectedAt   DateTime     @default(now()) @map("detected_at") @db.Timestamptz(3)
+
+  contract Contract @relation(fields: [contractCode], references: [code])
+
+  @@unique([contractCode, naturalKey])
+  @@map("manual_review_item")
+  @@schema("audit")
+}
+
+model Document {
+  id            BigInt    @id @default(autoincrement())
+  contractCode  String    @map("contract_code")
+  sourceId      Int       @unique @map("source_id")
+  type          String
+  fileName      String    @map("file_name")
+  uploadedAt    DateTime? @map("uploaded_at") @db.Date
+  contentSha256 String    @map("content_sha256")
+  charCount     Int       @map("char_count")
+  /// Deterministic parser report for this document: events understood and reviews raised.
+  parseReport   Json      @map("parse_report")
+  ingestedAt    DateTime  @map("ingested_at") @db.Timestamptz(3)
+
+  contract    Contract     @relation(fields: [contractCode], references: [code])
+  extractions Extraction[]
+
+  @@index([contractCode])
+  @@index([contentSha256])
+  @@map("document")
+  @@schema("audit")
+}
+
+/// AI extraction. The unique key (hash, prompt version, model) IS the incremental cache.
+model Extraction {
+  id               BigInt           @id @default(autoincrement())
+  documentId       BigInt           @map("document_id")
+  contentSha256    String           @map("content_sha256")
+  promptVersion    String           @map("prompt_version")
+  model            String
+  status           ExtractionStatus
+  /// Validated, quote-checked events awaiting review.
+  proposedEvents   Json             @map("proposed_events")
+  /// Fields dropped because the quote was not literally in the text, or the parser had already understood them.
+  discardedFields  Json             @map("discarded_fields")
+  inputTokens      Int              @default(0) @map("input_tokens")
+  outputTokens     Int              @default(0) @map("output_tokens")
+  estimatedCostUsd Decimal          @default(0) @map("estimated_cost_usd") @db.Decimal(12, 6)
+  failureReason    String?          @map("failure_reason")
+  attempts         Int              @default(0)
+  decidedBy        String?          @map("decided_by")
+  decidedAt        DateTime?        @map("decided_at") @db.Timestamptz(3)
+  rejectReason     String?          @map("reject_reason")
+  /// Optimistic lock for approve/reject.
+  version          Int              @default(0)
+  createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime         @map("updated_at") @db.Timestamptz(3)
+
+  document Document        @relation(fields: [documentId], references: [id])
+  approved ApprovedEvent[]
+
+  @@unique([contentSha256, promptVersion, model])
+  @@index([status])
+  @@map("extraction")
+  @@schema("audit")
+}
+
+/// Event proposed by AI and approved by a manager; input to the timeline with origin AI_APPROVED.
+model ApprovedEvent {
+  id            BigInt    @id @default(autoincrement())
+  contractCode  String    @map("contract_code")
+  extractionId  BigInt    @map("extraction_id")
+  idx           Int
+  type          String
+  startDate     DateTime  @map("start_date") @db.Date
+  endDate       DateTime? @map("end_date") @db.Date
+  addendumIndex Int?      @map("addendum_index")
+  quote         String
+  sourceRef     String    @map("source_ref")
+  approvedBy    String    @map("approved_by")
+  approvedAt    DateTime  @default(now()) @map("approved_at") @db.Timestamptz(3)
+
+  contract   Contract   @relation(fields: [contractCode], references: [code])
+  extraction Extraction @relation(fields: [extractionId], references: [id])
+
+  @@unique([extractionId, idx])
+  @@index([contractCode])
+  @@map("approved_event")
+  @@schema("audit")
+}
+
+model IngestionRun {
+  id                 BigInt    @id @default(autoincrement())
+  startedAt          DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt         DateTime? @map("finished_at") @db.Timestamptz(3)
+  status             String
+  triggeredBy        String    @map("triggered_by")
+  contractsTotal     Int       @default(0) @map("contracts_total")
+  contractsProcessed Int       @default(0) @map("contracts_processed")
+  contractsSkipped   Int       @default(0) @map("contracts_skipped")
+  contractsFailed    Int       @default(0) @map("contracts_failed")
+  details            Json?
+
+  @@map("ingestion_run")
+  @@schema("audit")
+}
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  at         DateTime @default(now()) @db.Timestamptz(3)
+  actor      String
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  before     Json?
+  after      Json?
+
+  @@index([entityType, entityId])
+  @@map("audit_log")
+  @@schema("audit")
+}
+
+model ApiUser {
+  id           BigInt   @id @default(autoincrement())
+  username     String   @unique
+  passwordHash String   @map("password_hash")
+  role         UserRole
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@map("api_user")
+  @@schema("audit")
+}

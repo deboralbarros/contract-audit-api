@@ -5,3 +5,4 @@ coverage/
 *.log
 .DS_Store
 build/
+src/infra/prisma/generated/
