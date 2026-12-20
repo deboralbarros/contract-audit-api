@@ -87,7 +87,7 @@ export const labelFor = (code: string): string =>
 /** Client-facing error messages. Codes stay in English; the parity test fails if one has no text. */
 export const ERROR_CODES = [
   'VERSION_CONFLICT', 'EXTRACTION_NOT_FOUND', 'EXCEPTION_NOT_FOUND', 'CONTRACT_NOT_FOUND',
-  'INVALID_CREDENTIALS', 'FORBIDDEN_ROLE', 'UNAUTHENTICATED', 'INVALID_REQUEST', 'ROUTE_NOT_FOUND', 'INTERNAL_ERROR',
+  'INVALID_CREDENTIALS', 'FORBIDDEN_ROLE', 'UNAUTHENTICATED', 'INVALID_REQUEST', 'ROUTE_NOT_FOUND', 'INTERNAL_ERROR', 'AI_UNAVAILABLE',
 ] as const;
 
 export const ERROR_MESSAGES: Record<(typeof ERROR_CODES)[number], string> = {
@@ -101,4 +101,5 @@ export const ERROR_MESSAGES: Record<(typeof ERROR_CODES)[number], string> = {
   INVALID_REQUEST: 'Requisição inválida. Veja os detalhes.',
   ROUTE_NOT_FOUND: 'Rota não encontrada.',
   INTERNAL_ERROR: 'Erro interno. Tente novamente mais tarde.',
+  AI_UNAVAILABLE: 'O serviço de IA está indisponível. Nenhuma proposta foi gerada; os documentos continuam como "extração pendente" e o cálculo determinístico não foi afetado.',
 };

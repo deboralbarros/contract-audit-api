@@ -1,6 +1,7 @@
 import { NestFactory } from '@nestjs/core';
 import { INestApplication } from '@nestjs/common';
 import { AppModule } from '../../src/app.module';
+import { setupDocs } from '../../src/http/docs';
 import { loadConfig } from '../../src/infra/config/config';
 import { GeminiClient } from '../../src/infra/ai/gemini-client';
 import { hashPassword } from '../../src/modules/auth/password';
@@ -24,6 +25,7 @@ export async function startApi(db: TestDb, overrides: { gemini?: GeminiClient; n
   );
   const config = loadConfig({ DATABASE_URL: urls.app, AUDIT_TODAY: '2026-12-19', JWT_SECRET: 'test-secret-test-secret', AI_RETRY_BASE_DELAY_MS: '0' });
   const app = await NestFactory.create(AppModule.register(config, overrides), { logger: false });
+  setupDocs(app);
   await app.listen(0, '127.0.0.1');
   const url = await app.getUrl();
   const call: TestApi['call'] = async (method, path, opts = {}) => {

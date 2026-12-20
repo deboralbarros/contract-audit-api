@@ -10,7 +10,8 @@ export class DomainError extends Error {
 
 export type DomainErrorCode = (typeof ERROR_CODES)[number];
 
-export const invalid = (details: Record<string, unknown>) => new DomainError('INVALID_REQUEST', 400, details);
+export const invalid = (details: Record<string, unknown>) => new DomainError('INVALID_REQUEST', 422, details);
+export const aiUnavailable = (details: Record<string, unknown>) => new DomainError('AI_UNAVAILABLE', 503, details);
 export const conflict = (details: Record<string, unknown> = {}) => new DomainError('VERSION_CONFLICT', 409, details);
 export const notFound = (code: 'EXTRACTION_NOT_FOUND' | 'EXCEPTION_NOT_FOUND' | 'CONTRACT_NOT_FOUND', details: Record<string, unknown> = {}) =>
   new DomainError(code, 404, details);

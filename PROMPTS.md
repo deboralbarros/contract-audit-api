@@ -111,3 +111,16 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 - Três mutantes sobreviveram na primeira rodada da IA: o breaker nunca reabrir (a contagem antiga mascarava a falha do teste de meia-abertura), a precedência do parser sem teste de integração, e aprovar uma extração já fechada por validação (versão 0). Corrigi o breaker (zera a contagem ao abrir) e escrevi os testes.
 - `verify-gemini` virou `.mjs` sobre o `dist`: Node não resolve imports TypeScript sem extensão e não instalei `tsx`.
 - FinOps: só a linha de IA tem número, com fonte e data. Não consultei a tabela de preços do GCP; deixei isso escrito no documento em vez de inventar valores de infraestrutura.
+
+## Prompt 11 — Swagger e FinOps de infraestrutura (2026-12-19)
+
+**Entrada (resumo fiel):** dois ajustes antes de fechar a Trilha A, um commit cada. (1) Swagger: o escopo aprovado incluía `@nestjs/swagger` em todas as rotas; instalar com justificativa, documentar em `/docs` (resumo, tag, Bearer, DTOs com exemplos, respostas 401/403/404/409/422/503), explicar o fluxo de login, teste que gera o OpenAPI e falha se faltar auth, resumo, schema ou erros, atualizar README e remover a decisão de não usar Swagger do DECISIONS.md. (2) FinOps de infraestrutura GCP no ARCHITECTURE.md (Cloud SQL, Cloud Run, Memorystore Redis, Pub/Sub, Cloud Tasks, BigQuery) com preços oficiais, fonte e data, premissas de dimensionamento, o que domina a conta, e no máximo 3 páginas A4.
+
+**Correção de rumo:** na etapa anterior eu tinha decidido não instalar o Swagger ("não é exigido"). Estava errado: o escopo aprovado no plano o incluía (a linha de stack no Prompt 1 o lista). A decisão foi revertida.
+
+### (1) Swagger
+**Resultado:** `@nestjs/swagger@11` (a série 11 acompanha o Nest 11), `/docs` e `/docs/json`; `src/http/docs.ts` (decorators `Secured`, `ManagerOnly`, `ApiErrors` com a mensagem pt-BR real como exemplo) e `src/modules/api/dto.ts` (DTOs de entrada e saída com exemplos); teste `openapi.spec.ts` (todas as rotas, resumo e tag, Bearer e 401, schema de sucesso, forma `{codigo, mensagem, detalhes}`, erros esperados por tipo de rota, 403 conferido contra o guard real por sondagem como analista, exemplos nos corpos); 7 mutantes novos, todos mortos.
+
+**Ajustes manuais / decisões:**
+- O OpenAPI pedia 422 e 503, que a API não devolvia (validação era 400 e falha da IA não gerava erro HTTP). Não documentei o que não existe: validação passou a responder 422, e `POST /extractions/run` responde 503 (`AI_UNAVAILABLE`) quando a IA falhou em **todos** os candidatos; falha parcial continua 201 com o resumo. Testes e README ajustados.
+- Um mutante sobreviveu: trocar `ManagerOnly` por `Roles` removia o 403 do documento, e o teste derivava a regra do próprio documento. O teste passou a sondar o guard de verdade como analista e exigir que o 403 documentado coincida.

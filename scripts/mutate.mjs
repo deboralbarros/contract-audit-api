@@ -103,6 +103,14 @@ const MUTANTS = [
   { id: 'decision-not-audited', integration: true, file: 'src/modules/api/decision.service.ts', from: "await tx.auditLog.create({\n        data: { actor, action: `EXCEPTION_", to: "await Promise.resolve({\n        data: { actor, action: `EXCEPTION_", test: '' },
   { id: 'state-uses-today', integration: true, file: 'src/modules/api/query.service.ts', from: 'resolveStateAt(audit.contract, audit.events, executionDate)', to: 'resolveStateAt(audit.contract, audit.events, this.today)', test: '' },
   { id: 'error-leaks-internal', integration: true, file: 'src/http/error.filter.ts', from: "mensagem: ERROR_MESSAGES.INTERNAL_ERROR, detalhes: {} });\n  }", to: "mensagem: String(err), detalhes: {} });\n  }", test: '' },
+  // --- OpenAPI completeness ---
+  { id: 'docs-route-without-auth', integration: true, file: 'src/modules/api/controllers.ts', from: "@Secured() @ApiErrors('CONTRACT_NOT_FOUND', 'INTERNAL_ERROR')\n  @Get('contracts/:code/balance')", to: "@ApiErrors('CONTRACT_NOT_FOUND', 'INTERNAL_ERROR')\n  @Get('contracts/:code/balance')", test: '' },
+  { id: 'docs-route-without-summary', integration: true, file: 'src/modules/api/controllers.ts', from: "@ApiOperation({ summary: 'Fila de revisão manual', description: 'Dados ambíguos ou inválidos que nunca são presumidos.' })", to: '', test: '' },
+  { id: 'docs-approve-without-409', integration: true, file: 'src/modules/api/controllers.ts', from: "'EXTRACTION_NOT_FOUND', 'VERSION_CONFLICT', 'INTERNAL_ERROR')\n  @Post('extractions/:id/approve')", to: "'EXTRACTION_NOT_FOUND', 'INTERNAL_ERROR')\n  @Post('extractions/:id/approve')", test: '' },
+  { id: 'docs-run-without-503', integration: true, file: 'src/modules/api/controllers.ts', from: "'INVALID_REQUEST', 'AI_UNAVAILABLE', 'INTERNAL_ERROR')", to: "'INVALID_REQUEST', 'INTERNAL_ERROR')", test: '' },
+  { id: 'docs-manager-route-without-403', integration: true, file: 'src/modules/api/controllers.ts', from: "@Secured() @ManagerOnly() @ApiErrors('INTERNAL_ERROR')\n  @Post('ingestion/run')", to: "@Secured() @Roles('MANAGER') @ApiErrors('INTERNAL_ERROR')\n  @Post('ingestion/run')", test: '' },
+  { id: 'docs-response-without-schema', integration: true, file: 'src/modules/api/controllers.ts', from: "@ApiOkResponse({ type: ContractDetail })", to: "@ApiOkResponse({ description: 'ok' })", test: '' },
+  { id: 'ai-outage-not-503', integration: true, file: 'src/modules/api/controllers.ts', from: 'summary.failed === summary.considered', to: 'false', test: '' },
 ];
 
 let survived = 0;

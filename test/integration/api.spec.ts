@@ -51,9 +51,9 @@ describe('authentication and roles', () => {
     expect(a.body).toMatchObject({ codigo: 'INVALID_CREDENTIALS', mensagem: 'Usuário ou senha inválidos.' });
   });
 
-  it('login with a malformed body is a 400, not a crash', async () => {
+  it('login with a malformed body is a 422, not a crash', async () => {
     const r = await api.call('POST', '/auth/login', { body: { username: 1 } });
-    expect(r.status).toBe(400);
+    expect(r.status).toBe(422);
     expect(r.body.codigo).toBe('INVALID_REQUEST');
     expect(r.body.detalhes.campos.length).toBeGreaterThan(0);
   });
@@ -112,7 +112,7 @@ describe('reading the audit', () => {
   it('returns the contract state on a given EXECUTION date', async () => {
     const q = async (d: string) => (await api.call('GET', `/contracts/CT-018/state?executionDate=${d}`, { token: analyst })).body;
     expect((await q('2025-02-15')).status).toBe('IN_FORCE'); // suspension is only in text the parser does not read yet
-    expect((await api.call('GET', '/contracts/CT-018/state', { token: analyst })).status).toBe(400);
+    expect((await api.call('GET', '/contracts/CT-018/state', { token: analyst })).status).toBe(422);
     for (const bad of ['2025-02-30', '19/12/2026', 'x']) expect((await api.call('GET', `/contracts/CT-018/state?executionDate=${bad}`, { token: analyst })).body.codigo).toBe('INVALID_REQUEST');
   });
 
@@ -122,9 +122,9 @@ describe('reading the audit', () => {
     r.forEach((x: { description: string }) => expect(x.description.length).toBeGreaterThan(5));
   });
 
-  it('rejects invalid ids and filters with a 400', async () => {
-    expect((await api.call('GET', '/extractions/abc', { token: analyst })).status).toBe(400);
-    expect((await api.call('GET', '/exceptions?status=BOGUS', { token: analyst })).status).toBe(400);
+  it('rejects invalid ids and filters with a 422', async () => {
+    expect((await api.call('GET', '/extractions/abc', { token: analyst })).status).toBe(422);
+    expect((await api.call('GET', '/exceptions?status=BOGUS', { token: analyst })).status).toBe(422);
   });
 });
 
@@ -154,7 +154,7 @@ describe('human decision on an exception', () => {
   it('requires a reason and a valid decision', async () => {
     const ex = await first();
     for (const body of [{ decision: 'CONFIRM', reason: '', version: 0 }, { decision: 'MAYBE', reason: 'xxxx', version: 0 }, { decision: 'CONFIRM', reason: 'xxxx' }]) {
-      expect((await api.call('POST', `/exceptions/${ex.id}/decision`, { token: manager, body })).status).toBe(400);
+      expect((await api.call('POST', `/exceptions/${ex.id}/decision`, { token: manager, body })).status).toBe(422);
     }
     expect((await api.call('POST', '/exceptions/999999/decision', { token: manager, body: { decision: 'CONFIRM', reason: 'xxxx', version: 0 } })).body.codigo).toBe('EXCEPTION_NOT_FOUND');
   });
@@ -198,7 +198,7 @@ describe('AI extraction through the API', () => {
   it('reject needs a reason and leaves everything as it was', async () => {
     await run();
     const [x] = (await api.call('GET', '/extractions?status=PENDING_REVIEW', { token: analyst })).body;
-    expect((await api.call('POST', `/extractions/${x.id}/reject`, { token: manager, body: { version: 0 } })).status).toBe(400);
+    expect((await api.call('POST', `/extractions/${x.id}/reject`, { token: manager, body: { version: 0 } })).status).toBe(422);
     const r = await api.call('POST', `/extractions/${x.id}/reject`, { token: manager, body: { version: 0, reason: 'Data não confere' } });
     expect(r.body).toMatchObject({ status: 'REJECTED', version: 1 });
     expect((await api.call('GET', `/extractions/${x.id}`, { token: analyst })).body).toMatchObject({ status: 'REJECTED', rejectReason: 'Data não confere', decidedBy: 'manager' });
@@ -214,12 +214,19 @@ describe('AI extraction through the API', () => {
     losers.forEach((l) => expect(l.body.codigo).toBe('VERSION_CONFLICT'));
   });
 
-  it('an AI outage does not break the API: the extraction stays pending and reads keep working', async () => {
-    const summary = await run(Array(12).fill('server_error'));
-    expect(summary.failed).toBeGreaterThan(0);
-    expect((await api.call('GET', '/extractions?status=EXTRACTION_PENDING', { token: analyst })).body.length).toBeGreaterThan(0);
+  it('an AI outage is a 503 in pt-BR, loses nothing, and reads keep working', async () => {
+    await boot({ gemini: new MockGeminiClient({ faults: Array(12).fill('server_error') }) });
+    const r = await api.call('POST', '/extractions/run', { token: manager, body: {} });
+    expect(r).toMatchObject({ status: 503, body: { codigo: 'AI_UNAVAILABLE', detalhes: { resumo: { considered: 2, failed: 2, proposed: 0 } } } });
+    expect(r.body.mensagem).toContain('indisponível');
+    expect((await api.call('GET', '/extractions?status=EXTRACTION_PENDING', { token: analyst })).body).toHaveLength(2);
     expect((await api.call('GET', '/contracts', { token: analyst })).status).toBe(200);
     expect((await api.call('GET', '/exceptions?contract=CT-009', { token: analyst })).body).toHaveLength(1);
+  });
+
+  it('a partial failure is NOT a 503: the run reports what worked and what is pending', async () => {
+    const summary = await run(['timeout_total', 'timeout_total', 'timeout_total']);
+    expect(summary).toMatchObject({ considered: 2, failed: 1, proposed: 1 });
   });
 
   it('an unexpected bug becomes a generic 500 and never leaks internals', async () => {

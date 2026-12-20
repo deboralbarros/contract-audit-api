@@ -87,6 +87,6 @@ O cache por `(documento, hash do texto, versão do prompt, modelo)` reduz a cont
 | Núcleo puro: datas, centavos, parser jurídico, linha do tempo, preço vigente, razão e saldo, motor + 2 packs + fallback | Cloud Run, Cloud SQL HA, Cloud Tasks, Scheduler, Secret Manager, Cloud Armor |
 | Origem imutável por privilégio (DELETE negado); ingestão idempotente, transacional, com lock e sem sobrescrever decisão humana | Fan-out por contrato em várias instâncias; particionamento; réplica de leitura |
 | Extração Gemini real + mock: citação literal, cache incremental, tetos, retry, breaker, aprovação com trava otimista | Parâmetros por categoria em tabela com vigência; paginação; fila em lote |
-| API com JWT e perfis, decisões, concorrência (N chamadas paralelas: 1 vence, N-1 recebem 409) | Multi-tenant por regional (fora do escopo, DECISIONS.md item 30); Swagger |
+| API com JWT e perfis, decisões, concorrência (N chamadas paralelas: 1 vence, N-1 recebem 409) | Multi-tenant por regional (fora do escopo, DECISIONS.md item 30) |
 | Docker Compose: banco, `init` (migrations + ingestão) e `api` | Métricas e alertas (Monitoring); CI/CD (Cloud Build) |
 | Suíte Jest (unitária e de integração) e mutação manual | Teste de carga |

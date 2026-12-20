@@ -44,7 +44,7 @@ Premissas, decisões e limitações do projeto. Regras que o enunciado não defi
 28. **Decisões concorrentes.** Decisão de exceção e aprovação de extração usam trava otimista: o chamador envia a `version` que viu e o `UPDATE ... WHERE id AND version AND status = 'PENDING'` só vence uma vez; as demais recebem 409 `VERSION_CONFLICT`. `UNIQUE` no banco (`exception_decision.exception_id`, `approved_event(extraction_id, idx)`) é a segunda barreira. Testes disparam 10 chamadas paralelas e exigem 1 vitória e 9 conflitos, no serviço e por HTTP.
 29. **Erros da API.** Sempre `{ codigo, mensagem, detalhes }`: código em inglês estável, mensagem em pt-BR do módulo de mensagens (com teste de paridade e teste contra código morto). Erro inesperado vira 500 genérico; o detalhe só vai para o log.
 30. **Sem multi-tenant por regional (fora do escopo).** A regional é só um atributo do contrato. Isolamento por regional exigiria claims no token e filtro em toda consulta (ou row level security); está registrado como evolução, não implementado.
-31. **Sem Swagger.** Os endpoints estão no README. Gerar OpenAPI exigiria `@nestjs/swagger`, uma dependência a mais sem exigência no enunciado.
+31. **Documentação da API em `/docs` (OpenAPI).** Cada rota tem resumo, tag, autenticação Bearer, DTOs com exemplos e as respostas de erro possíveis. Um teste gera o documento e falha se uma rota ficar sem autenticação, resumo, schema de resposta ou erros esperados (401, 403, 404, 409, 422, 503), e confere o 403 documentado contra o guard real. Validação de corpo, filtro ou parâmetro inválido responde **422** (`INVALID_REQUEST`). `POST /extractions/run` responde **503** (`AI_UNAVAILABLE`) quando a IA falhou para todos os documentos candidatos; falha parcial continua sendo 201 com o resumo, e nada se perde (o documento fica "extração pendente").
 32. **Limite de aditivos é premissa de negócio.** 50% no geral e 25% em obras (item 11) são valores assumidos para demonstrar regras por categoria. Não se apoiam em norma; devem ser confirmados com o jurídico do cliente.
 33. **Segredos.** Nenhuma chave no repositório: `.env` fica no `.gitignore`, `.env.example` só tem placeholders e um teste varre os arquivos publicáveis (rastreados e novos não ignorados) atrás de padrões de chave. Provei o teste colocando uma chave falsa num arquivo e vendo a suíte falhar. A verificação contra o Gemini real (`scripts/verify-gemini.mjs`) está fora dos testes automáticos e nunca imprime a chave.
 
@@ -59,7 +59,7 @@ Premissas, decisões e limitações do projeto. Regras que o enunciado não defi
 
 ## Dependências extras desta etapa
 
-Nenhuma. A extração, o JWT e o scrypt usam apenas `fetch`, `node:crypto` e o que já estava instalado (`zod` valida a saída da IA).
+A extração, o JWT e o scrypt usam apenas `fetch`, `node:crypto` e o que já estava instalado (`zod` valida a saída da IA). A única adição é `@nestjs/swagger` (abaixo).
 
 ## Dependências (uma linha cada)
 
@@ -69,3 +69,4 @@ Nenhuma. A extração, o JWT e o scrypt usam apenas `fetch`, `node:crypto` e o q
 - `dotenv`: o CLI do Prisma e os testes leem o `.env`.
 - `zod`: validação da configuração, do corpo das requisições e da saída da IA.
 - `reflect-metadata`, `rxjs`: exigidos pelo NestJS.
+- `@nestjs/swagger@11`: gera o OpenAPI e a página `/docs` a partir dos decorators das rotas; a série 11 acompanha o Nest 11 (a 12 exige Nest 12).

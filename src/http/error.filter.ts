@@ -18,7 +18,7 @@ export class ErrorFilter implements ExceptionFilter {
     if (err instanceof HttpException) {
       const status = err.getStatus();
       const code = status === 404 ? 'ROUTE_NOT_FOUND' : status === 401 ? 'UNAUTHENTICATED' : 'INVALID_REQUEST';
-      res.status(status).json({ codigo: code, mensagem: ERROR_MESSAGES[code], detalhes: {} });
+      res.status(code === 'INVALID_REQUEST' ? 422 : status).json({ codigo: code, mensagem: ERROR_MESSAGES[code], detalhes: {} });
       return;
     }
     this.log.error(err instanceof Error ? err.stack : String(err)); // never sent to the client

@@ -45,7 +45,9 @@ curl -s "localhost:3002/exceptions?contract=CT-018" -H "authorization: Bearer $T
 
 ## Endpoints
 
-Todos exigem `Authorization: Bearer <token>`, exceto `/health` e `/auth/login`. Erros: `{ "codigo", "mensagem", "detalhes" }`.
+Documentação interativa (OpenAPI): **http://localhost:3002/docs** (JSON em `/docs/json`). Para testar pelo navegador: `POST /auth/login`, copie o `token`, clique em **Authorize** e cole.
+
+Todos exigem `Authorization: Bearer <token>`, exceto `/health` e `/auth/login`. Erros: `{ "codigo", "mensagem", "detalhes" }` com 401, 403, 404, 409 (versão), 422 (requisição inválida) e 503 (IA indisponível).
 
 | Método e rota | Perfil | O que faz |
 |---|---|---|
@@ -60,7 +62,7 @@ Todos exigem `Authorization: Bearer <token>`, exceto `/health` e `/auth/login`. 
 | `POST /exceptions/:id/decision` | qualquer | `{decision: CONFIRM\|DISMISS, reason, version}`; versão velha → 409 |
 | `GET /manual-review?contract=` | qualquer | dados ambíguos que ninguém presume |
 | `POST /ingestion/run` | MANAGER | reingere (idempotente) |
-| `POST /extractions/run` | MANAGER | roda a extração por IA (`{contract?}`) |
+| `POST /extractions/run` | MANAGER | roda a extração por IA (`{contract?}`); 503 se a IA falhou em todos |
 | `GET /extractions[/:id]` | qualquer | propostas, descartes, tokens e custo estimado |
 | `POST /extractions/:id/approve` | MANAGER | `{version}`; vira evento `AI_APPROVED` e recalcula |
 | `POST /extractions/:id/reject` | MANAGER | `{version, reason}` |
