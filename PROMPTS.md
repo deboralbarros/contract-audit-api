@@ -78,3 +78,11 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 - O Nest `12` é só ESM e quebrou o Jest em CommonJS; fixei a série `11.2.14`.
 - O SQL de migração gerado pelo Prisma tentava criar as tabelas de `src` e o schema; separei em duas migrations, a primeira protegida por verificação de existência, porque `audit_owner` não tem direitos de DDL em `src`.
 - O teste de rollback original falhava antes de qualquer escrita, então não provava nada; criei uma costura `afterPersist` que falha depois de todas as escritas, e um mutante (`persistAudit` fora da transação) que ele mata.
+
+## Prompt 8 — Chave da extração por documento, seed e serviço init (2026-12-19)
+
+**Entrada (resumo fiel):** incluir `documentId` na chave única da extração (nunca compartilhar extração entre contratos; cache incremental vale para o mesmo documento), com migration, DECISIONS.md sem a limitação e teste de dois contratos com texto idêntico e aprovações independentes; confirmar que o seed dos 18 contratos cobre cada caso da lista aprovada e que o CT-001 gera zero exceções; depois o serviço `init` do compose e a extração com o Gemini.
+
+**Resultado:** migration `0002_extraction_key_per_document` (nova migration, pois a 0001 já estava aplicada e com checksum registrado); seed determinístico em `seed/` com SQL gerado em `docker/db-init/04-seed-src.sql` e testes de cobertura (todos os casos de borda e armadilhas da origem) e de resultado exato por contrato; `docker compose up` roda `db` → `init` (migrations + ingestão) e foi verificado do zero, com a segunda execução pulando os 18 contratos. Preço do Gemini consultado na página oficial (US$ 0,30 entrada / US$ 2,50 saída por 1M de tokens para o `gemini-3.5-flash-lite`, em 2026-12-19, sem data de atualização na página).
+
+**Ajustes manuais:** o seed revelou três fragilidades do parser, corrigidas com teste: cláusulas condicionais de contrato-padrão ("poderá suspender", "poderá ser rescindido") geravam revisão falsa; títulos em caixa alta ("CLÁUSULA 4ª — DA SUSPENSÃO") idem; "prazo de vigência até 31/12" era lido como efeito de aditivo. A verificação do saldo inicial aceitava só um valor; passou a aceitar o teto ou o teto mais os aditivos. O preço da IA foi trazido por um subagente de leitura de página; usei apenas os dois números e a fonte.

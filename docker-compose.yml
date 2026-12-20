@@ -1,3 +1,19 @@
+# Starts the database (source schema + seed loaded by the init scripts), runs the one-shot "init" service
+# (migrations + first ingestion) and then the API. Ports come from .env (DB_PORT, API_PORT).
+x-app-env: &app-env
+  DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD:?set in .env}@db:5432/contract_audit
+  MIGRATE_DATABASE_URL: postgresql://audit_owner:${POSTGRES_PASSWORD:?set in .env}@db:5432/contract_audit?schema=audit
+  AUDIT_TODAY: ${AUDIT_TODAY:-2026-12-19}
+  JWT_SECRET: ${JWT_SECRET:?set in .env}
+  API_PORT: "3002"
+  GEMINI_MODE: ${GEMINI_MODE:-mock}
+  GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+  GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+  GEMINI_TIMEOUT_FIRST_CHUNK_MS: ${GEMINI_TIMEOUT_FIRST_CHUNK_MS:-8000}
+  GEMINI_TIMEOUT_TOTAL_MS: ${GEMINI_TIMEOUT_TOTAL_MS:-30000}
+  AI_MAX_TOKENS_PER_RUN: ${AI_MAX_TOKENS_PER_RUN:-200000}
+  AI_MAX_COST_USD_PER_RUN: ${AI_MAX_COST_USD_PER_RUN:-1.00}
+
 services:
   db:
     image: postgres:16-alpine
@@ -16,5 +32,15 @@ services:
       interval: 3s
       timeout: 3s
       retries: 20
+
+  init:
+    build: .
+    command: ["sh", "docker/init.sh"]
+    environment: *app-env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
 volumes:
   dbdata:
