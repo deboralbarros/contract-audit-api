@@ -12,6 +12,14 @@ const schema = z.object({
   GEMINI_TIMEOUT_TOTAL_MS: z.coerce.number().int().positive().default(30000),
   AI_MAX_TOKENS_PER_RUN: z.coerce.number().int().positive().default(200000),
   AI_MAX_COST_USD_PER_RUN: z.coerce.number().positive().default(1),
+  AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().default(2048),
+  /** Estimate only: see src/infra/ai/cost.ts for source and date. */
+  AI_PRICE_INPUT_PER_M_USD: z.coerce.number().nonnegative().default(0.3),
+  AI_PRICE_OUTPUT_PER_M_USD: z.coerce.number().nonnegative().default(2.5),
+  AI_RETRY_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(3),
+  AI_RETRY_BASE_DELAY_MS: z.coerce.number().int().nonnegative().default(500),
+  AI_BREAKER_FAILURE_THRESHOLD: z.coerce.number().int().min(1).default(5),
+  AI_BREAKER_COOLDOWN_MS: z.coerce.number().int().positive().default(60000),
 });
 
 export type AppConfig = z.infer<typeof schema>;
