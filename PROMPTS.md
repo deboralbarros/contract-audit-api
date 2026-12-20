@@ -124,3 +124,14 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 **Ajustes manuais / decisões:**
 - O OpenAPI pedia 422 e 503, que a API não devolvia (validação era 400 e falha da IA não gerava erro HTTP). Não documentei o que não existe: validação passou a responder 422, e `POST /extractions/run` responde 503 (`AI_UNAVAILABLE`) quando a IA falhou em **todos** os candidatos; falha parcial continua 201 com o resumo. Testes e README ajustados.
 - Um mutante sobreviveu: trocar `ManagerOnly` por `Roles` removia o 403 do documento, e o teste derivava a regra do próprio documento. O teste passou a sondar o guard de verdade como analista e exigir que o 403 documentado coincida.
+
+### (2) FinOps de infraestrutura
+**Resultado:** seção 3 do ARCHITECTURE.md completada com a infraestrutura GCP (Cloud SQL Postgres HA, Cloud Run api e Jobs, Memorystore Redis, Pub/Sub, Cloud Tasks, BigQuery) para o cenário baixo, central e alto, com dimensionamento (vCPU, memória, armazenamento, requisições), preços de lista com fonte e data (2026-12-19), o que domina a conta e o que ficou fora. PDF regenerado: 3 páginas A4 (`pdfinfo`).
+
+**Como obtive os preços:** um agente de leitura de páginas buscou as seis páginas oficiais; usei só os números e as fontes. Nenhuma página mostra data de atualização.
+
+**Ajustes manuais / ressalvas que deixei escritas no documento:**
+- As páginas só mostraram os valores de **us-central1**; os de São Paulo não apareceram. Não os inventei: o documento diz que são mais altos e não quantificados.
+- As contas (730 h/mês, HA, armazenamento, ociosidade do Cloud Run, cotas gratuitas) foram feitas à mão a partir dos preços lidos; as premissas de dimensionamento (tamanho do banco, tráfego da API, volume de consultas ao BigQuery) são minhas, não medições, e o texto diz isso.
+- O Redis aparece como linha **opcional**: não está implementado, e o documento mostra o total com e sem ele.
+- Fora da conta, por não terem sido consultados: balanceador, Cloud Armor, Logging, Secret Manager, Artifact Registry e tráfego de saída.
