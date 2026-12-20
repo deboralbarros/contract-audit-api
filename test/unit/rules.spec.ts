@@ -358,6 +358,14 @@ describe('decimals are compared as scaled integers, not floats', () => {
       }));
       expect(impact(r)).toBe(1); // 0.002 x 500 cents = 1 cent
     });
+    it('a half cent rounds up (0.001 x R$ 5.00 = 0.5 cent -> 1 cent)', () => {
+      const r = audit(cleanBundle({
+        measurements: [meas({ qtd_medida: '1' })],
+        invoices: [inv({ qtd_faturada: '1', vl_unitario_cobrado: '5.00', vl_total_movimento: '5.00' }),
+          inv({ id_lancamento: 2, nr_doc_miro: 'D2', qtd_faturada: '0.001', vl_unitario_cobrado: '5.00', vl_total_movimento: '0.01' })],
+      }));
+      expect(impact(r)).toBe(1);
+    });
   });
 
   describe('SLA at the boundary with a decimal deflator', () => {
