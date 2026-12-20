@@ -65,7 +65,10 @@ export class CircuitBreaker {
     } catch (err) {
       if (err instanceof AiError && err.recoverable) {
         this.failures++;
-        if (state === 'half-open' || this.failures >= this.o.failureThreshold) this.openedAt = this.now();
+        if (state === 'half-open' || this.failures >= this.o.failureThreshold) {
+          this.openedAt = this.now();
+          this.failures = 0; // a failed trial must reopen on its own, not because of the old count
+        }
       }
       throw err;
     } finally {

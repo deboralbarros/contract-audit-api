@@ -240,6 +240,26 @@ describe('FinOps caps: tokens and cost per run', () => {
   });
 });
 
+describe('the parser wins over the AI, and a closed extraction cannot be approved', () => {
+  it('an AI proposal of a type the parser already read is discarded', async () => {
+    const text = 'O aditivo nº 1 produzirá efeitos financeiros a partir de 01/03/2025.\nO aditivo nº 1 produzirá efeitos financeiros a partir de 1º de abril de 2025.';
+    await db.insertBundle(bundleFor('CT-P', 0, { documents: [doc(1, 'RESCISAO', text)] }));
+    await ingestion().runAll('test');
+    const s = await extraction().run({ actor: 'test' });
+    expect(s).toMatchObject({ considered: 1, autoRejected: 1, proposed: 0 });
+    expect((await q('SELECT discarded_fields FROM audit.extraction'))[0].discarded_fields[0].reason).toBe('ALREADY_UNDERSTOOD_BY_PARSER');
+  });
+
+  it('an extraction auto-rejected by validation (still at version 0) cannot be approved', async () => {
+    await seedCt018();
+    await extraction(new MockGeminiClient({ faults: ['fabricated_quote', 'fabricated_quote'] })).run({ actor: 'test' });
+    const [a] = await q("SELECT id, version, status FROM audit.extraction ORDER BY id");
+    expect(a).toMatchObject({ status: 'REJECTED', version: 0 });
+    await expect(approval().approve(BigInt(a.id), a.version, 'gestor')).rejects.toMatchObject({ code: 'VERSION_CONFLICT', details: { currentStatus: 'REJECTED' } });
+    expect(await count('approved_event')).toBe(0);
+  });
+});
+
 describe('extractions are never shared between contracts', () => {
   const twin = (code: string, offset: number) =>
     bundleFor(code, offset, { contract: { vl_aditivo_1: '20000.00', vl_saldo_calculado: '120000.00' }, documents: [doc(1, 'ADITIVO', ADDENDUM_TEXT)] });
