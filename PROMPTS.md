@@ -24,3 +24,11 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 **Resultado:** git inicializado; fundação do projeto iniciada.
 
 **Ajustes manuais:** nenhum até aqui.
+
+## Prompt 3 — Teste do Gemini real antes do cliente (2026-12-19)
+
+**Entrada (resumo fiel):** chave colocada no `.env`; pediu o teste do Gemini real (endpoint, modelo `gemini-3.5-flash-lite`, structured output, latência e tokens) e relatório antes de escrever o cliente, mantendo `GEMINI_MODE=mock` no `.env`.
+
+**Resultado:** script de sondagem com `fetch` direto, chave enviada pelo header `x-goog-api-key` e nunca impressa. Endpoint `v1beta` respondeu 200; o modelo existe; structured output (`responseMimeType` + `responseSchema`) devolveu JSON válido com citações literais; `usageMetadata` informa os tokens.
+
+**Ajustes manuais:** nenhum.
