@@ -29,6 +29,9 @@ Premissas, decisões e limitações do projeto. Regras que o enunciado não defi
 13b. **Vigência e suspensão julgam o valor líquido (premissa).** A regra de execução em vigência (`EXECUTION_DURING_SUSPENSION`, `EXECUTION_AFTER_CUTOFF`, `EXECUTION_OUT_OF_TERM`) soma por boletim as faturas **menos os estornos**, como as regras de saldo e de quantidade. Fatura indevida 100% estornada não gera exceção; estornada em parte gera exceção pelo líquido (o impacto é o líquido). Líquido zero ou negativo não gera exceção aqui (estorno maior que a fatura é outra regra: `REVERSAL_EXCEEDS_INVOICE`).
 13c. **Decimais como inteiros escalados (premissa).** Quantidades são comparadas em milésimos e percentuais de SLA em centésimos de ponto, nunca como `float`: 0,1 + 0,2 faturado contra 0,3 medido não é excesso. As duas regras de SLA (`SLA_BELOW_TARGET` e `SLA_CRITICAL`) usam a mesma resolução, então concordam na fronteira (89,996 é lido como 90,00 nas duas). O dinheiro continua em centavos inteiros.
 13d. **Impacto do excesso de quantidade (premissa).** `BILLED_QTY_EXCEEDS_MEASURED` valora o excesso linha a linha, cada uma ao seu preço cobrado: a quantidade medida cobre as primeiras linhas faturadas, o excesso são as últimas, e o estorno retira quantidade da linha mais recente para trás. Exemplo: 60 a R$ 100, 60 a R$ 120 e 60 a R$ 130, medido 100: excesso de 80 = 20 a R$ 120 + 60 a R$ 130, e não 80 ao último preço. O arredondamento ao centavo é feito uma vez, sobre a soma exata.
+13e. **Prorrogação inconsistente não é aplicada.** Se `dt_prorrogacao_fim` é anterior ao fim original, o contrato vai para revisão (`INCONSISTENT_DATE`) e a prorrogação é ignorada: o prazo original continua valendo, porque não se presume qual das duas datas está errada.
+13f. **Aprovação limpa só a cláusula de origem.** Uma revisão `UNRECOGNIZED_DATE_TEXT` some apenas quando um evento aprovado da mesma fonte tem citação que cobre aquele trecho (ou todas as datas escritas nele). Outras cláusulas ilegíveis do mesmo documento continuam na fila.
+13g. **Limite de aditivos em inteiros.** A comparação usa centavos e centésimos de ponto, sem divisão em ponto flutuante.
 
 ## IA (Gemini) e aprovação humana
 
@@ -72,4 +75,5 @@ A extração, o JWT e o scrypt usam apenas `fetch`, `node:crypto` e o que já es
 - `dotenv`: o CLI do Prisma e os testes leem o `.env`.
 - `zod`: validação da configuração, do corpo das requisições e da saída da IA.
 - `reflect-metadata`, `rxjs`: exigidos pelo NestJS.
+- Imagens: `init` (node_modules completo, precisa do CLI do Prisma para as migrations) e `api` (só dependências de produção), ambas como usuário `node`.
 - `@nestjs/swagger@11`: gera o OpenAPI e a página `/docs` a partir dos decorators das rotas; a série 11 acompanha o Nest 11 (a 12 exige Nest 12).
