@@ -119,8 +119,13 @@ export function auditContract(bundle: ContractBundle, engine: RuleEngine, today:
     }
   }
 
+  // A long-form date the parser could not read, once a manager approved what the AI read from that same
+  // document, is no longer pending review.
+  const resolvedSources = new Set(bundle.approvedEvents.map((e) => e.sourceRef));
+  const openReviews = reviews.filter((x) => !(x.code === 'UNRECOGNIZED_DATE_TEXT' && resolvedSources.has(x.source)));
+
   return {
-    contract, events: timeline.events, priceBook, ledger, findings, reviews, opening, parseReports,
+    contract, events: timeline.events, priceBook, ledger, findings, reviews: openReviews, opening, parseReports,
     measurements: meas.rows, invoices: inv.rows, links,
   };
 }

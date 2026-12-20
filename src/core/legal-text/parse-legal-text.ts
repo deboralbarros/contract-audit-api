@@ -25,6 +25,9 @@ export interface LegalParseResult {
 
 const DATE_RE = /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/g;
 const CORTE_DATE_RE = /corte[^0-9]{0,40}(\d{1,2}\/\d{1,2}\/\d{2,4})/;
+/** Wording of a general/conditional clause ("poderá suspender", "em caso de rescisão"): boilerplate, not a fact. */
+const CONDITIONAL_RE = /\b(podera|poderao|poder-se-a|caso|hipotese|em caso|se houver|quando|mediante|facultad[oa]|sera permitid[oa]|admite-se)\b/;
+const LONG_FORM_DATE_RE = /\d{1,2}\s*[ºo°]?\s+de\s+[a-zç]+\s+de\s+\d{4}/;
 const ADITIVO_IDX_RE = /aditivo\s*(?:n[.ºo°]*\s*)?(\d+)/;
 
 /** Lowercase without diacritics; keeps string length so offsets map back to the original. */
@@ -70,6 +73,9 @@ export function parseLegalText(text: string | null | undefined): LegalParseResul
     const negated = /\b(nao|sem)\b[^.;]{0,25}(suspens|suspend|encerr|rescis)/.test(f);
     if (negated) continue;
 
+    // General clauses with no concrete date are contract boilerplate: not an event, not worth a review.
+    if (CONDITIONAL_RE.test(f) && d.raw.length === 0 && !LONG_FORM_DATE_RE.test(f)) continue;
+
     const hasSusp = /suspens|suspend|paralis/.test(f);
     const hasClosure = /encerr|rescis|rescind|distrat/.test(f);
     const hasCorte = /\bcorte\b/.test(f);
@@ -103,7 +109,7 @@ export function parseLegalText(text: string | null | undefined): LegalParseResul
       continue;
     }
 
-    if (hasAditivo && /a partir de|efeito|vigor|vigencia/.test(f)) {
+    if (hasAditivo && /a partir de|efeitos?|vigor/.test(f)) {
       const idxM = ADITIVO_IDX_RE.exec(f);
       if (d.hasInvalid) { review('INVALID_DATE'); continue; }
       if (d.valid.length === 0) { review('UNRECOGNIZED_DATE_TEXT'); continue; }

@@ -343,7 +343,9 @@ model Document {
   @@schema("audit")
 }
 
-/// AI extraction. The unique key (hash, prompt version, model) IS the incremental cache.
+/// AI extraction. The unique key (document, hash, prompt version, model) IS the incremental cache: the same
+/// document is never re-processed unless its text, the prompt version or the model changed, and an extraction
+/// is never shared between documents (so never between contracts).
 model Extraction {
   id               BigInt           @id @default(autoincrement())
   documentId       BigInt           @map("document_id")
@@ -371,7 +373,7 @@ model Extraction {
   document Document        @relation(fields: [documentId], references: [id])
   approved ApprovedEvent[]
 
-  @@unique([contentSha256, promptVersion, model])
+  @@unique([documentId, contentSha256, promptVersion, model])
   @@index([status])
   @@map("extraction")
   @@schema("audit")

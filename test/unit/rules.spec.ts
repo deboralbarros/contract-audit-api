@@ -285,6 +285,22 @@ describe('addenda', () => {
   });
 });
 
+describe('AI-approved events resolve the review they came from', () => {
+  const text = 'Aditivo nº 1 com efeitos financeiros a partir de 1º de março de 2025.';
+  const base = { contract: { vl_aditivo_1: '20000.00', vl_saldo_calculado: '120000.00' }, documents: [doc(7, 'ADITIVO', text)] };
+  it('before approval: both the unreadable text and the undated addendum are pending', () => {
+    expect(reviewCodes(audit(cleanBundle(base)))).toEqual(['ADDENDUM_WITHOUT_EFFECT_DATE', 'UNRECOGNIZED_DATE_TEXT']);
+  });
+  it('after approval of an event from that document: no review is left for it', () => {
+    const r = audit(cleanBundle({ ...base, approvedEvents: [{ type: 'ADDENDUM_EFFECT', addendumIndex: 1, startDate: '2025-03-01', endDate: null, quote: '1º de março de 2025', sourceRef: 'ged:7' }] }));
+    expect(reviewCodes(r)).toEqual([]);
+  });
+  it('an approval from another document does not clear it', () => {
+    const r = audit(cleanBundle({ ...base, approvedEvents: [{ type: 'ADDENDUM_EFFECT', addendumIndex: 1, startDate: '2025-03-01', endDate: null, quote: 'q', sourceRef: 'ged:99' }] }));
+    expect(reviewCodes(r)).toContain('UNRECOGNIZED_DATE_TEXT');
+  });
+});
+
 describe('SLA and category packs', () => {
   const sla = (v: string) => ({ measurements: [meas({ pct_sla_atingido: v })] });
   it('no pack (CLEANING): only general rules run', () => {

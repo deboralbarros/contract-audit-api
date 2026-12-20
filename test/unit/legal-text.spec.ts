@@ -92,6 +92,28 @@ describe('parseLegalText', () => {
     });
   });
 
+  describe('contract boilerplate', () => {
+    it.each([
+      'A CONTRATANTE poderá suspender a execução dos serviços, mediante notificação prévia à CONTRATADA.',
+      'O presente contrato poderá ser rescindido por qualquer das partes, mediante aviso com 30 dias de antecedência.',
+      'Em caso de encerramento antecipado, as partes ajustarão a data de corte em instrumento próprio.',
+      'Contrato sem aditivos, suspensões ou encerramento.',
+    ])('is not an event and not a review: %s', (clause) => {
+      expect(parseLegalText(clause)).toEqual({ events: [], reviews: [] });
+    });
+    it('a conditional clause that carries a concrete date is still examined', () => {
+      const r = parseLegalText('A contratante poderá suspender a execução a partir de 10/06/2025.');
+      expect(r.reviews[0].code).toBe('INCOMPLETE_SUSPENSION_PERIOD');
+    });
+    it('a conditional clause with a long-form date is still a review', () => {
+      const r = parseLegalText('Caso necessário, a execução será suspensa a partir de 10 de junho de 2025.');
+      expect(r.reviews[0].code).toBe('UNRECOGNIZED_DATE_TEXT');
+    });
+    it('a term extension is not an addendum effect', () => {
+      expect(parseLegalText('TERMO ADITIVO Nº 1 prorroga o prazo de vigência até 31/12/2025, sem acréscimo de valor.')).toEqual({ events: [], reviews: [] });
+    });
+  });
+
   it('keeps the quote literally present in the source text', () => {
     const text = 'Cláusula 7. Contrato suspenso de 10/06/2025 a 20/06/2025 por ordem da contratante.';
     const r = parseLegalText(text);
