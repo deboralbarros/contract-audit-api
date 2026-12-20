@@ -40,3 +40,17 @@ Registro dos principais prompts dados à IA (Claude Code) e dos ajustes manuais 
 **Resultado:** módulos em `src/core` (datas, dinheiro, normalização do contrato, parser do texto jurídico, linha do tempo e estado na data de execução, versões de preço, razão de saldo e estornos), com testes unitários, um teste de pureza do núcleo e `scripts/mutate.mjs` (mutação manual).
 
 **Ajustes manuais:** a primeira rodada de mutação deixou 4 mutantes vivos; reforcei os testes para 3 deles (ano bissexto de 1900/2000, saldo exatamente zero, estorno igual à fatura). O quarto é equivalente (a sobreposição de preços já é aparada antes da consulta) e ficou documentado no script.
+
+## Prompt 5 — Motor de regras e exigências de documentação (2026-12-19)
+
+**Entrada (resumo fiel):** confirmado seguir para o motor de regras. Ajustes: (1) registrar no DECISIONS.md, como premissa, que o saldo usa o teto da data de emissão da NF e o estado do contrato usa a data de execução, com o exemplo do aditivo; (2) as duas exigências dos documentos devem constar no PROMPTS.md. No motor, o contrato limpo gera zero exceções e a categoria sem pack prova o fallback.
+
+**Exigências para os documentos (a cumprir na fase de documentação):**
+
+- **ARCHITECTURE.md:** registrar que a latência do Gemini (~0,9 s por chamada e ~0,7 s até o primeiro chunk) foi medida **só com texto curto**, e que o teto de tokens por execução (`AI_MAX_TOKENS_PER_RUN`) protege contra documentos grandes.
+- **FinOps:** o preço da IA deve trazer **fonte e data da consulta**, rotulado como **estimativa**; volume e taxa de mudança mensal entram como faixas.
+- `verify-gemini.ts` fica em `scripts/`, fora dos testes automáticos, e nunca imprime a chave.
+
+**Resultado:** DECISIONS.md iniciado com as premissas de cálculo; motor de regras em `src/core/rules` (ver commits seguintes).
+
+**Ajustes manuais:** nenhum até aqui.
