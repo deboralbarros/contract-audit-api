@@ -67,6 +67,11 @@ Premissas, decisões e limitações do projeto. Regras que o enunciado não defi
 
 A extração, o JWT e o scrypt usam apenas `fetch`, `node:crypto` e o que já estava instalado (`zod` valida a saída da IA). A única adição é `@nestjs/swagger` (abaixo).
 
+## Evolução de produção (não implementado, ou só em parte)
+
+- **Imagens.** `init` e `api` já são alvos separados do mesmo Dockerfile, ambos como usuário `node`, e a `api` instala só dependências de produção (sem Jest nem ts-jest). Falta, para produção de verdade: a imagem final não carregar nada de desenvolvimento. Hoje ela ainda traz `prisma` e `typescript`, porque o próprio `@prisma/client` os puxa como dependências; resolver isso pede empacotar a API com um bundler ou um build que copie só o necessário. O `init` precisa do CLI do Prisma para aplicar as migrations; em produção isso vira um job de deploy (Cloud Run Job) com permissão de `audit_owner`, e não um serviço do compose.
+- **Paginação.** As listagens (`/contracts`, `/exceptions`, `/extractions`, `/manual-review`, razão do saldo) devolvem tudo. Para volumes maiores: paginação por cursor (`limit` + `cursor` sobre `(código, id)`), com teto de `limit` e ordenação estável, e índices que a sustentem.
+
 ## Dependências (uma linha cada)
 
 - `typescript@5`, `jest`, `ts-jest`, `@types/*`: linguagem e testes. TypeScript 7 não é compatível com o `ts-jest`.
