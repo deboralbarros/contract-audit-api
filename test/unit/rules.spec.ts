@@ -1,4 +1,5 @@
 import { PackRegistry } from '../../src/core/rules/registry';
+import { telecomPack } from '../../src/core/rules/packs/telecom';
 import { RuleEngine } from '../../src/core/rules/engine';
 import { auditContract } from '../../src/core/audit/audit-contract';
 import { audit, cleanBundle, codes, doc, inv, lpu, meas, reviewCodes, TODAY } from '../fixtures/builders';
@@ -293,6 +294,91 @@ describe('quantity and linkage', () => {
     const r = audit(cleanBundle({ measurements: [meas(), meas({ id_boletim: 2 })], invoices: [inv({ id_boletim_ref: null })] }));
     expect(codes(r)).toEqual([]);
     expect(reviewCodes(r)).toEqual(['AMBIGUOUS_INVOICE_LINK']);
+  });
+});
+
+describe('decimals are compared as scaled integers, not floats', () => {
+  const qtyCase = (measured: string, billed: string[]) =>
+    audit(cleanBundle({
+      measurements: [meas({ qtd_medida: measured })],
+      invoices: billed.map((q, i) => inv({ id_lancamento: i + 1, nr_doc_miro: `D${i + 1}`, qtd_faturada: q, vl_total_movimento: (Number(q) * 100).toFixed(2) })),
+    }));
+
+  it('0.1 + 0.2 billed against 0.3 measured is NOT an excess (it is 0.30000000000000004 as a float)', () => {
+    expect(0.1 + 0.2).not.toBe(0.3); // the trap this guards against
+    expect(codes(qtyCase('0.3', ['0.1', '0.2']))).toEqual([]);
+  });
+  it('a real excess of one thousandth is still caught', () => {
+    const r = qtyCase('0.3', ['0.1', '0.201']);
+    expect(codes(r)).toEqual(['BILLED_QTY_EXCEEDS_MEASURED']);
+    expect(r.findings[0].impactCents).toBe(10); // 0.001 x R$ 100.00 = R$ 0.10
+  });
+  it('a reversal that brings 0.1 + 0.2 + 0.1 back to 0.3 is not an excess', () => {
+    const r = audit(cleanBundle({
+      measurements: [meas({ qtd_medida: '0.3' })],
+      invoices: [inv({ qtd_faturada: '0.1', vl_total_movimento: '10.00' }), inv({ id_lancamento: 2, qtd_faturada: '0.2', vl_total_movimento: '20.00' }),
+        inv({ id_lancamento: 3, qtd_faturada: '0.1', vl_total_movimento: '10.00' }), inv({ id_lancamento: 4, tp_movimento: 'ESTORNO', qtd_faturada: '0.1', vl_total_movimento: '10.00', dt_emissao_nf: '25/02/2025' })],
+    }));
+    expect(codes(r)).toEqual([]);
+  });
+
+  describe('impact of a quantity excess sums each line at its own price', () => {
+    const lines = (specs: [string, string][], measured: string) =>
+      audit(cleanBundle({
+        measurements: [meas({ qtd_medida: measured })],
+        invoices: specs.map(([q, price], i) => inv({ id_lancamento: i + 1, nr_doc_miro: `D${i + 1}`, qtd_faturada: q, vl_unitario_cobrado: price, vl_total_movimento: (Number(q) * Number(price)).toFixed(2) })),
+      }));
+    const impact = (r: ReturnType<typeof lines>) => r.findings.find((f) => f.code === 'BILLED_QTY_EXCEEDS_MEASURED')?.impactCents;
+
+    it('measured quantity covers the first lines; the excess is valued by the later lines at their prices', () => {
+      // billed 60@100 + 60@120 + 60@130, measured 100: excess 80 = 20@120 + 60@130 (not 80@130, the last price)
+      expect(impact(lines([['60', '100.00'], ['60', '120.00'], ['60', '130.00']], '100'))).toBe(20 * 12000 + 60 * 13000);
+    });
+    it('an excess inside the last line is that line price', () => {
+      expect(impact(lines([['60', '100.00'], ['60', '120.00']], '100'))).toBe(20 * 12000);
+    });
+    it('a reversal takes quantity back from the latest line first', () => {
+      const r = audit(cleanBundle({
+        measurements: [meas({ qtd_medida: '100' })],
+        invoices: [inv({ qtd_faturada: '60', vl_unitario_cobrado: '100.00', vl_total_movimento: '6000.00' }),
+          inv({ id_lancamento: 2, nr_doc_miro: 'D2', qtd_faturada: '60', vl_unitario_cobrado: '120.00', vl_total_movimento: '7200.00' }),
+          inv({ id_lancamento: 3, nr_doc_miro: 'D3', qtd_faturada: '60', vl_unitario_cobrado: '130.00', vl_total_movimento: '7800.00' }),
+          inv({ id_lancamento: 4, nr_doc_miro: 'D3', tp_movimento: 'ESTORNO', qtd_faturada: '40', vl_unitario_cobrado: '130.00', vl_total_movimento: '5200.00', dt_emissao_nf: '25/02/2025' })],
+      }));
+      // net 140, excess 40 = 20@130 (what is left of the last line) + 20@120
+      expect(impact(r)).toBe(20 * 13000 + 20 * 12000);
+    });
+    it('rounds once, half up, over the exact sum', () => {
+      // 0.003 x R$ 0.50 = 0.0015 cent -> 0; but 0.001 x R$ 5.00 and 0.001 x R$ 5.00 sum to 1 cent, not 0 + 0
+      const r = audit(cleanBundle({
+        measurements: [meas({ qtd_medida: '1' })],
+        invoices: [inv({ qtd_faturada: '1', vl_unitario_cobrado: '5.00', vl_total_movimento: '5.00' }),
+          inv({ id_lancamento: 2, nr_doc_miro: 'D2', qtd_faturada: '0.001', vl_unitario_cobrado: '5.00', vl_total_movimento: '0.01' }),
+          inv({ id_lancamento: 3, nr_doc_miro: 'D3', qtd_faturada: '0.001', vl_unitario_cobrado: '5.00', vl_total_movimento: '0.01' })],
+      }));
+      expect(impact(r)).toBe(1); // 0.002 x 500 cents = 1 cent
+    });
+  });
+
+  describe('SLA at the boundary with a decimal deflator', () => {
+    const custom = (deflator: number, sla: string, extra: object = {}) => {
+      const reg = new PackRegistry([{ ...telecomPack, category: 'TELECOM', params: { slaDeflatorPp: deflator, ...extra } }]);
+      return codes(auditContract(cleanBundle({ category: 'TELECOM', measurements: [meas({ pct_sla_atingido: sla })] }), new RuleEngine(reg), TODAY));
+    };
+    it('effective SLA exactly at the target is not below it', () => {
+      expect(custom(0.35, '98.35')).toEqual([]);
+      expect(custom(0.35, '98.34')).toEqual(['SLA_BELOW_TARGET']);
+      expect(custom(0.1, '98.1')).toEqual([]);
+    });
+    it('effective SLA exactly at 90 is not critical; one hundredth below is', () => {
+      expect(custom(0.35, '90.35', { slaTargetPct: 80 })).toEqual([]);
+      expect(custom(0.35, '90.34', { slaTargetPct: 80 })).toEqual(['SLA_CRITICAL']);
+      expect(custom(0.3, '90.3', { slaTargetPct: 80 })).toEqual([]);
+    });
+    it('critical and below-target agree at the same resolution (hundredths): 89.996 reads as 90.00 in both', () => {
+      expect(custom(0, '89.996', { slaTargetPct: 90 })).toEqual([]);
+      expect(custom(0, '89.994', { slaTargetPct: 90 })).toEqual(['SLA_BELOW_TARGET', 'SLA_CRITICAL']);
+    });
   });
 });
 

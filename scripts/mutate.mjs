@@ -115,6 +115,15 @@ const MUTANTS = [
   { id: 'validity-ignores-reversals', file: 'src/core/rules/general/validity-rules.ts', from: "invoice.type === 'INVOICE' ? invoice.totalCents : -invoice.totalCents", to: "invoice.type === 'INVOICE' ? invoice.totalCents : 0", test: 'rules' },
   { id: 'validity-zero-net-flagged', file: 'src/core/rules/general/validity-rules.ts', from: 'b.total <= 0', to: 'b.total < 0', test: 'rules' },
   { id: 'validity-reversal-added', file: 'src/core/rules/general/validity-rules.ts', from: "invoice.type === 'INVOICE' ? invoice.totalCents : -invoice.totalCents", to: 'invoice.totalCents', test: 'rules' },
+  // --- scaled integers and per-line pricing ---
+  { id: 'qty-compared-as-float', file: 'src/core/rules/general/quantity-rules.ts', from: 'const excessMilli = netMilli - toMilli(m.qty);', to: 'const excessMilli = (b.invoices.reduce((t, i) => t + i.qty, 0) - b.reversalsMilli / 1000 - m.qty) * 1000;', test: 'rules' },
+  { id: 'qty-impact-last-price-only', file: 'src/core/rules/general/quantity-rules.ts', from: 'raw += BigInt(stack[i].unitCents) * BigInt(take);', to: 'raw += BigInt(stack[stack.length - 1].unitCents) * BigInt(take);', test: 'rules' },
+  { id: 'qty-reversal-from-first-line', file: 'src/core/rules/general/quantity-rules.ts', from: 'for (let i = stack.length - 1; i >= 0 && toTake > 0; i--)', to: 'for (let i = 0; i < stack.length && toTake > 0; i++)', test: 'rules' },
+  { id: 'qty-impact-rounds-down', file: 'src/core/rules/general/quantity-rules.ts', from: '(raw + 500n) / 1000n', to: 'raw / 1000n', test: 'rules' },
+  { id: 'qty-excess-from-first-lines', file: 'src/core/rules/general/quantity-rules.ts', from: 'for (let i = stack.length - 1; i >= 0 && left > 0; i--)', to: 'for (let i = 0; i < stack.length && left > 0; i++)', test: 'rules' },
+  { id: 'sla-hundredths-truncated', file: 'src/core/money/scaled.ts', from: 'Math.round(pct * 100)', to: 'Math.trunc(pct * 100)', test: 'rules' },
+  { id: 'sla-critical-boundary-inclusive', file: 'src/core/rules/packs/telecom.ts', from: 'effective100 < SLA_CRITICAL_BELOW_PCT * 100', to: 'effective100 <= SLA_CRITICAL_BELOW_PCT * 100', test: 'rules' },
+  { id: 'sla-critical-without-deflator', file: 'src/core/rules/packs/telecom.ts', from: 'toHundredths(m.slaPct) - toHundredths(ctx.params.slaDeflatorPp)', to: 'toHundredths(m.slaPct)', test: 'rules' },
 ];
 
 const only = process.env.ONLY ? new RegExp(process.env.ONLY) : null; // e.g. ONLY='^ai-|^approval-' to rerun a subset

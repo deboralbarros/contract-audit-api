@@ -1,3 +1,4 @@
+import { toHundredths } from '../../money/scaled';
 import { Finding, Rule } from '../types';
 
 /** Addenda (1 + 2) above a share of the initial ceiling. The limit is a category parameter (assumption). */
@@ -26,8 +27,9 @@ export const slaBelowTarget: Rule = {
     const out: Finding[] = [];
     for (const m of ctx.measurements) {
       if (m.slaPct === null) continue;
-      const effective = Math.round((m.slaPct - ctx.params.slaDeflatorPp) * 100) / 100;
-      if (effective < ctx.params.slaTargetPct) {
+      const effective100 = toHundredths(m.slaPct) - toHundredths(ctx.params.slaDeflatorPp); // integers: no float drift
+      const effective = effective100 / 100;
+      if (effective100 < toHundredths(ctx.params.slaTargetPct)) {
         out.push({
           code: 'SLA_BELOW_TARGET', severity: 'MEDIUM', ruleId: 'general.sla-below-target',
           subjectType: 'BULLETIN', subjectId: String(m.id), impactCents: null,
